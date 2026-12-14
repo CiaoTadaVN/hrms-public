@@ -11,7 +11,7 @@
 					@click="firstOfMonth = firstOfMonth.subtract(1, 'M')"
 				/>
 				<span class="text-lg text-gray-800 font-bold">
-					{{ firstOfMonth.format("MMMM") }} {{ firstOfMonth.format("YYYY") }}
+					{{ __("Month {0}", [firstOfMonth.format("MM/YYYY")]) }}
 				</span>
 				<Button
 					icon="chevron-right"
@@ -106,16 +106,14 @@ const getEventOnDate = (date) => {
 	return calendarEvents.data[firstOfMonth.value.date(date).format("YYYY-MM-DD")]
 }
 
-const getFirstLetter = (s) => Array.from(s.trim())[0] // Unicode
-
 const DAYS = [
-	getFirstLetter(__("Sunday")),
-	getFirstLetter(__("Monday")),
-	getFirstLetter(__("Tuesday")),
-	getFirstLetter(__("Wednesday")),
-	getFirstLetter(__("Thursday")),
-	getFirstLetter(__("Friday")),
-	getFirstLetter(__("Saturday")),
+	__("Sun"),
+	__("Mon"),
+	__("Tue"),
+	__("Wed"),
+	__("Thu"),
+	__("Fri"),
+	__("Sat"),
 ]
 
 //resources

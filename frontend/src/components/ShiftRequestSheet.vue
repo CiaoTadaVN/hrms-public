@@ -44,7 +44,7 @@
 					<span class="text-xs font-semibold text-gray-700">{{ __("Leave Type") }} <span class="text-red-600">*</span></span>
 					<select v-model="leaveType" data-testid="mob-shift-sheet-leave-type" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
 						<option value="">{{ __("Select Leave Type") }}</option>
-						<option v-for="lt in leaveTypeOptions" :key="lt" :value="lt">{{ lt }}</option>
+						<option v-for="lt in leaveTypeOptions" :key="lt" :value="lt">{{ __(lt, null, "Leave Type") }}</option>
 					</select>
 				</label>
 
@@ -71,9 +71,16 @@
 			<template v-else-if="mode === 'swap'">
 				<label class="flex flex-col gap-1">
 					<span class="text-xs font-semibold text-gray-700">{{ __("Colleague") }} <span class="text-red-600">*</span></span>
+					<input
+						v-model="colleagueSearch"
+						type="search"
+						data-testid="mob-shift-sheet-colleague-search"
+						:placeholder="__('Search colleague...')"
+						class="min-h-[40px] rounded-lg border border-gray-300 px-3 text-sm bg-white"
+					/>
 					<select v-model="targetEmployee" data-testid="mob-shift-sheet-target-employee" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
 						<option value="">{{ __("Select employee...") }}</option>
-						<option v-for="emp in colleagueOptions" :key="emp.name" :value="emp.name">{{ emp.employee_name || emp.name }}</option>
+						<option v-for="emp in filteredColleagues" :key="emp.name" :value="emp.name">{{ emp.employee_name || emp.name }}</option>
 					</select>
 				</label>
 
@@ -90,6 +97,9 @@
 						</select>
 					</label>
 				</div>
+				<p v-if="targetEmployee && !loadingTargetShifts && targetShifts.length === 0" data-testid="mob-shift-sheet-empty-colleague-shift" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+					{{ __("This colleague has no scheduled shift on the selected date.") }}
+				</p>
 			</template>
 
 			<template v-else-if="mode === 'handover'">
@@ -175,11 +185,32 @@ const shiftTypeOptions = ref([])
 const leaveApprovers = ref([])
 const shiftApprovers = ref([])
 const colleagueOptions = ref([])
+const colleagueSearch = ref("")
 const freeColleagues = ref([])
 const targetShifts = ref([])
 const loadingColleagues = ref(false)
+const loadingTargetShifts = ref(false)
+let targetShiftReqId = 0
 const pendingLeaveExists = ref(false)
 const pendingShiftExists = ref(false)
+
+const normalizeText = (v) =>
+	String(v || "")
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.replace(/đ/g, "d")
+
+const filteredColleagues = computed(() => {
+	const q = normalizeText(colleagueSearch.value).trim()
+	if (!q) return colleagueOptions.value
+	return colleagueOptions.value.filter(
+		(e) =>
+			e.name === targetEmployee.value ||
+			normalizeText(e.employee_name).includes(q) ||
+			normalizeText(e.name).includes(q)
+	)
+})
 
 const MODE_TABS = computed(() => [
 	{ id: "leave", label: __("Leave") },
@@ -195,7 +226,8 @@ const summaryLine = computed(() => {
 	const d = props.date ? dayjs(props.date).format("DD/MM/YYYY") : ""
 	const st = props.shift?.shift_type || ""
 	if (mode.value === "leave") {
-		const base = __("Request leave on {0} ({1})", [d, leaveType.value || st])
+		const leaveLabel = leaveType.value ? __(leaveType.value, null, "Leave Type") : st
+		const base = __("Request leave on {0} ({1})", [d, leaveLabel])
 		return hasMakeupShift.value && makeupDate.value
 			? `${base} · ${__("Makeup")}: ${dayjs(makeupDate.value).format("DD/MM")} ${makeupShiftType.value}`
 			: base
@@ -220,6 +252,7 @@ function resetForm() {
 	makeupDate.value = ""
 	makeupShiftType.value = ""
 	targetEmployee.value = ""
+	colleagueSearch.value = ""
 	targetDate.value = props.date || ""
 	targetAssignment.value = ""
 	newShiftType.value = ""
@@ -232,12 +265,16 @@ function resetForm() {
 async function loadInitialData() {
 	if (!props.modelValue || !props.date || !employee.data?.name) return
 	const empName = employee.data.name
+	const swapColleaguesMethod = getExtensionMethod("mobile_attendance", "swap_colleagues_method")
+	const workBranch = props.shift?.custom_work_branch || employee.data?.branch
 	const [ltRes, laRes, saRes, stRes, empRes] = await Promise.allSettled([
 		frappeRequest({ url: "/api/method/hrms.api.get_leave_types", params: { employee: empName, date: props.date } }),
 		frappeRequest({ url: "/api/method/hrms.api.get_leave_approval_details", params: { employee: empName } }),
 		frappeRequest({ url: "/api/method/hrms.api.get_shift_request_approvers", params: { employee: empName } }),
 		frappeRequest({ url: "/api/method/frappe.client.get_list", params: { doctype: "Shift Type", fields: JSON.stringify(["name"]), limit_page_length: 100 } }),
-		frappeRequest({ url: "/api/method/hrms.api.get_all_employees" }),
+		swapColleaguesMethod
+			? frappeRequest({ url: `/api/method/${swapColleaguesMethod}`, params: workBranch ? { branch: workBranch } : {} })
+			: frappeRequest({ url: "/api/method/hrms.api.get_all_employees" }),
 		checkDuplicates(empName, props.date),
 	])
 	if (ltRes.status === "fulfilled") {
@@ -249,7 +286,14 @@ async function loadInitialData() {
 	if (stRes.status === "fulfilled") shiftTypeOptions.value = stRes.value?.message || stRes.value || []
 	if (empRes.status === "fulfilled") {
 		const all = empRes.value?.message || empRes.value || []
-		colleagueOptions.value = all.filter((e) => e.status === "Active" && e.name !== empName)
+		colleagueOptions.value = swapColleaguesMethod
+			? all
+			: all.filter(
+					(e) =>
+						e.status === "Active" &&
+						e.name !== empName &&
+						(!workBranch || !e.branch || e.branch === workBranch)
+				)
 	}
 	approver.value = activeApprovers.value[0]?.name || ""
 }
@@ -296,22 +340,35 @@ async function loadFreeColleagues() {
 }
 
 async function loadTargetShifts() {
+	const reqId = ++targetShiftReqId
 	targetAssignment.value = ""
 	targetShifts.value = []
-	if (!targetEmployee.value || !targetDate.value) return
+	if (!targetEmployee.value || !targetDate.value) {
+		loadingTargetShifts.value = false
+		return
+	}
 	const customMethod = getExtensionMethod("mobile_attendance", "employee_assignments_method")
+	loadingTargetShifts.value = true
 	try {
+		let rows = []
 		if (customMethod) {
 			const res = await frappeRequest({ url: `/api/method/${customMethod}`, params: { employee: targetEmployee.value, date: targetDate.value } })
-			targetShifts.value = res?.message ?? res ?? []
+			rows = res?.message ?? res ?? []
 		} else {
 			const res = await frappeRequest({ url: "/api/method/hrms.api.get_shifts", params: { employee: targetEmployee.value } })
-			const rows = res?.message ?? res ?? []
-			targetShifts.value = rows.filter((r) => r.start_date <= targetDate.value && (!r.end_date || r.end_date >= targetDate.value))
+			const allRows = res?.message ?? res ?? []
+			rows = allRows.filter((r) => r.start_date <= targetDate.value && (!r.end_date || r.end_date >= targetDate.value))
 		}
+		if (reqId !== targetShiftReqId) return
+		targetShifts.value = rows
 		if (targetShifts.value.length === 1) targetAssignment.value = targetShifts.value[0].name
 	} catch {
+		if (reqId !== targetShiftReqId) return
 		targetShifts.value = []
+	} finally {
+		if (reqId === targetShiftReqId) {
+			loadingTargetShifts.value = false
+		}
 	}
 }
 

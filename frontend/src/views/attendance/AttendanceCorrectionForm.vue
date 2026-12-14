@@ -38,7 +38,9 @@
 							@change="loadContext"
 						>
 							<option v-if="availableShifts.length > 1" value="">{{ __("Select shift") }}</option>
-							<option v-for="sa in availableShifts" :key="sa.name" :value="sa.name">{{ sa.shift_type }} ({{ sa.name }})</option>
+							<option v-for="sa in availableShifts" :key="sa.name" :value="sa.name">
+								{{ sa.start_time && sa.end_time ? `${sa.shift_type} (${sa.start_time} - ${sa.end_time})` : sa.shift_type }}
+							</option>
 						</select>
 					</label>
 
@@ -56,7 +58,7 @@
 				</div>
 
 				<div v-else-if="contextError" role="alert" data-testid="mob-correction-context-error" class="bg-red-50 rounded-xl border border-red-200 p-4 flex flex-col gap-2">
-					<span class="text-xs font-medium text-red-800">{{ contextError }}</span>
+					<span class="text-xs font-medium text-red-800 whitespace-pre-line">{{ contextError }}</span>
 					<Button variant="outline" class="min-h-[44px] self-start border-red-300 text-red-700" @click="loadContext">{{ __("Retry") }}</Button>
 				</div>
 
@@ -131,7 +133,7 @@
 							<textarea v-model="reason" rows="3" data-testid="mob-correction-reason" :placeholder="__('Enter reason for attendance correction')" class="w-full rounded-lg border border-gray-300 p-3 text-sm text-gray-900 bg-white"></textarea>
 						</label>
 
-						<p v-if="submitError" class="text-xs font-medium text-red-600">{{ submitError }}</p>
+						<p v-if="submitError" class="text-xs font-medium text-red-600 whitespace-pre-line">{{ submitError }}</p>
 
 						<Button
 							variant="solid"
@@ -186,6 +188,26 @@ const isOutOvernight = computed(() =>
 
 const formatExisting = (val) => (val ? dayjs(val).format("DD/MM HH:mm:ss") : __("None"))
 const toFrappeDatetime = (localVal) => (localVal ? dayjs(localVal).format("YYYY-MM-DD HH:mm:ss") : null)
+const formatErrorMessage = (err, fallback) => {
+	const raw =
+		Array.isArray(err?.messages) && err.messages.length > 0
+			? err.messages.filter(Boolean).join("\n")
+			: err?.message || ""
+	if (!raw) return fallback
+	const text = String(raw)
+	if (typeof DOMParser !== "undefined") {
+		const parsed = new DOMParser().parseFromString(text, "text/html")
+		parsed.querySelectorAll("script, style, iframe, object, embed").forEach((el) => el.remove())
+		parsed.querySelectorAll("br").forEach((el) => el.replaceWith(parsed.createTextNode("\n")))
+		const plain = (parsed.body?.textContent || "").trim()
+		return plain || fallback
+	}
+	const plain = text
+		.replace(/<br\s*\/?>/gi, "\n")
+		.replace(/<[^>]+>/g, "")
+		.trim()
+	return plain || fallback
+}
 const goBack = () => (window.history.length > 1 ? router.back() : router.push({ name: "Home" }))
 
 function onDateChange() {
@@ -215,12 +237,25 @@ async function loadContext() {
 		const data = res?.message ?? res ?? null
 		context.value = data
 		if (data?.shift_assignment && !selectedShiftAssignment.value) selectedShiftAssignment.value = data.shift_assignment
+		const activeShift =
+			(data?.available_shifts || []).find((sa) => sa.name === (selectedShiftAssignment.value || data?.shift_assignment)) ||
+			data?.available_shifts?.[0]
+		if (activeShift?.start_time && !data?.existing_in_time) {
+			correctedInLocal.value = `${attendanceDate.value}T${activeShift.start_time}`
+		}
+		if (activeShift?.end_time && !data?.existing_out_time) {
+			const endDate =
+				activeShift.start_time && activeShift.end_time < activeShift.start_time
+					? dayjs(attendanceDate.value).add(1, "day").format("YYYY-MM-DD")
+					: attendanceDate.value
+			correctedOutLocal.value = `${endDate}T${activeShift.end_time}`
+		}
 		approver.value = data?.default_approver || data?.approvers?.[0]?.name || ""
 		if (data?.existing_in_time && !data?.existing_out_time) correctionType.value = "Missing Out"
 		else if (!data?.existing_in_time && data?.existing_out_time) correctionType.value = "Missing In"
 		else if (!data?.existing_in_time && !data?.existing_out_time) correctionType.value = "Missing Both"
 	} catch (err) {
-		contextError.value = err?.messages?.[0] || err?.message || __("Request failed.")
+		contextError.value = formatErrorMessage(err, __("Request failed."))
 	} finally {
 		loadingContext.value = false
 	}
@@ -252,7 +287,7 @@ async function submitCorrection() {
 		toast({ title: __("Success"), text: __("Attendance correction submitted."), icon: "check-circle", position: "bottom-center", iconClasses: "text-green-500" })
 		router.replace({ name: "InnoAttendanceCorrectionDetailView", params: { name: created.name } })
 	} catch (err) {
-		submitError.value = err?.messages?.[0] || err?.message || __("Request failed.")
+		submitError.value = formatErrorMessage(err, __("Request failed."))
 	} finally {
 		submitting.value = false
 	}

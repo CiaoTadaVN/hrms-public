@@ -19,6 +19,28 @@
 					</button>
 				</router-link>
 			</div>
+			<div
+				v-if="hasStaleUnclosedIn"
+				role="alert"
+				data-testid="mob-stale-checkin-warning"
+				class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 flex flex-col gap-1.5"
+			>
+				<span class="text-xs font-medium text-amber-900">
+					{{ __("You forgot to check out on {0}. Submit an attendance correction if needed.", [dayjs(lastLog.time).format("DD/MM")]) }}
+				</span>
+				<router-link
+					:to="{ name: 'AttendanceCorrectionFormView', query: { date: dayjs(lastLog.time).format('YYYY-MM-DD') } }"
+					v-slot="{ navigate }"
+				>
+					<button
+						type="button"
+						class="self-start text-xs font-semibold text-amber-900 underline min-h-[36px]"
+						@click="navigate"
+					>
+						{{ __("Submit Attendance Correction") }}
+					</button>
+				</router-link>
+			</div>
 			<Button
 				id="open-checkin-modal"
 				data-testid="mob-checkin-open-btn"
@@ -137,7 +159,7 @@ let gpsTimer = null
 const settings = createResource({ url: "hrms.api.get_hr_settings", auto: true })
 const checkins = createListResource({
 	doctype: DOCTYPE,
-	fields: ["name", "employee", "employee_name", "log_type", "time", "device_id"],
+	fields: ["name", "employee", "employee_name", "log_type", "time", "device_id", "shift_actual_end"],
 	filters: { employee: employee.data.name },
 	orderBy: "time desc",
 })
@@ -149,9 +171,16 @@ const historyRouteName = computed(() =>
 		: "EmployeeCheckinListView"
 )
 const lastLog = computed(() => (checkins.list.loading || !checkins.data ? {} : checkins.data[0]))
+const hasStaleUnclosedIn = computed(() => {
+	const log = lastLog.value
+	if (!log || log.log_type !== "IN" || !log.time) return false
+	if (dayjs(log.time).isToday()) return false
+	if (log.shift_actual_end && dayjs().isBefore(dayjs(log.shift_actual_end))) return false
+	return true
+})
 const lastLogType = computed(() => (lastLog?.value?.log_type === "IN" ? "check-in" : "check-out"))
 const nextAction = computed(() =>
-	lastLog?.value?.log_type === "IN"
+	lastLog?.value?.log_type === "IN" && !hasStaleUnclosedIn.value
 		? { action: "OUT", label: __("Check Out") }
 		: { action: "IN", label: __("Check In") }
 )

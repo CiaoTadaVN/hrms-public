@@ -186,7 +186,7 @@
 									<Badge
 										variant="subtle"
 										:theme="item.log_type === 'IN' ? 'green' : 'blue'"
-										:label="__(item.log_type)"
+										:label="__(item.log_type, null, 'Employee Checkin')"
 										size="md"
 									/>
 									<div class="flex flex-col min-w-0">

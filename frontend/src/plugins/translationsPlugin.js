@@ -66,6 +66,8 @@ function makeTranslationFunction() {
 
 const { translate, load } = makeTranslationFunction();
 
+export { translate };
+
 export const translationsPlugin = {
 	async isReady() {
 		await load();

@@ -68,11 +68,6 @@ const routes = [
 		props: true,
 		component: () => import("@/views/attendance/AttendanceCorrectionDetail.vue"),
 	},
-	{
-		name: "BranchScheduleView",
-		path: "/schedule/branch",
-		component: () => import("@/views/schedule/BranchScheduleCards.vue"),
-	},
 ]
 
 export default routes

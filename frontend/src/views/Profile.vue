@@ -69,6 +69,36 @@
 							</div>
 						</div>
 
+						<!-- Attendance Device Registration -->
+						<div
+							v-if="deviceStatus?.enabled"
+							data-testid="mob-profile-device-card"
+							class="flex flex-row items-center justify-between gap-3 bg-white rounded p-4 my-2 w-full border border-gray-100"
+						>
+							<div class="flex flex-col gap-1 min-w-0">
+								<div class="flex items-center gap-2">
+									<FeatherIcon name="smartphone" class="h-4 w-4 text-gray-600 shrink-0" />
+									<span class="text-sm font-semibold text-gray-900">{{ __("Attendance Device") }}</span>
+								</div>
+								<div class="flex items-center gap-2">
+									<Badge
+										variant="subtle"
+										:theme="deviceStatus.registered_here ? 'green' : 'orange'"
+										:label="deviceStatus.registered_here ? __('Registered') : __('Not Registered')"
+										size="sm"
+									/>
+								</div>
+							</div>
+							<Button
+								variant="outline"
+								data-testid="mob-profile-register-device-btn"
+								class="min-h-[44px] shrink-0"
+								@click="showDeviceModal = true"
+							>
+								{{ deviceStatus.registered_here ? __("Change device") : __("Register device") }}
+							</Button>
+						</div>
+
 						<!-- Settings -->
 						<div
 							class="flex flex-col gap-5 my-4 w-full"
@@ -133,6 +163,13 @@
 					"
 				/>
 			</ion-modal>
+
+			<DeviceRegistrationModal
+				v-if="deviceStatus?.enabled"
+				v-model="showDeviceModal"
+				:register-method="registerMethod"
+				@registered="loadDeviceStatus"
+			/>
 		</ion-content>
 	</ion-page>
 </template>
@@ -141,12 +178,14 @@
 import { computed, inject, ref, onMounted, onBeforeUnmount } from "vue"
 import { useRouter } from "vue-router"
 import { IonModal, IonPage, IonContent } from "@ionic/vue"
-import { FeatherIcon, createDocumentResource, createResource } from "frappe-ui"
+import { FeatherIcon, Badge, createDocumentResource, createResource, frappeRequest } from "frappe-ui"
 
 import { showErrorAlert } from "@/utils/dialogs"
 import { formatCurrency } from "@/utils/formatters"
 
 import ProfileInfoModal from "@/components/ProfileInfoModal.vue"
+import DeviceRegistrationModal from "@/components/DeviceRegistrationModal.vue"
+import { getExtensionMethod, loadExtensions } from "@/data/extensions"
 
 import { arePushNotificationsEnabled } from "@/data/notifications"
 
@@ -216,6 +255,20 @@ const profileLinks = [
 
 const isInfoModalOpen = ref(false)
 const selectedItem = ref(null)
+const deviceStatus = ref(null)
+const showDeviceModal = ref(false)
+const statusMethod = computed(() => getExtensionMethod("attendance_device", "status_method"))
+const registerMethod = computed(() => getExtensionMethod("attendance_device", "register_method"))
+
+async function loadDeviceStatus() {
+	if (!statusMethod.value || !employee.data?.name) return
+	try {
+		const res = await frappeRequest({ url: `/api/method/${statusMethod.value}` })
+		deviceStatus.value = res?.message ?? res ?? null
+	} catch {
+		deviceStatus.value = null
+	}
+}
 
 const allowPushNotifications = computed(
 	() =>
@@ -267,16 +320,23 @@ const logout = async () => {
 	}
 }
 
-onMounted(() => {
+let isUnmounted = false
+
+onMounted(async () => {
 	socket.emit("doctype_subscribe", DOCTYPE)
 	socket.on("list_update", (data) => {
 		if (data.doctype === DOCTYPE && data.name === employee.data.name) {
 			employeeDoc.reload()
 		}
 	})
+	await loadExtensions()
+	if (!isUnmounted) {
+		loadDeviceStatus()
+	}
 })
 
 onBeforeUnmount(() => {
+	isUnmounted = true
 	socket.emit("doctype_unsubscribe", DOCTYPE)
 	socket.off("list_update")
 })

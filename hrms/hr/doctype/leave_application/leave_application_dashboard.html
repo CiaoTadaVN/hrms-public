@@ -15,7 +15,7 @@
 		{% for(const [key, value] of Object.entries(data)) { %}
 			{% let color = cint(value["remaining_leaves"]) > 0 ? "green" : "red" %}
 			<tr>
-				<td> {%= key %} </td>
+				<td> {%= __(key) %} </td>
 				<td class="text-right"> {%= value["total_leaves"] %} </td>
 				<td class="text-right"> {%= value["expired_leaves"] %} </td>
 				<td class="text-right"> {%= value["leaves_taken"] %} </td>
