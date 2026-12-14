@@ -45,7 +45,7 @@
 							<Badge
 								variant="outline"
 								:theme="statusTheme(normalizedStatus)"
-								:label="__(normalizedStatus)"
+								:label="translateStatus(normalizedStatus)"
 								:data-status="normalizedStatus"
 								data-testid="mob-request-detail-status"
 								size="md"
@@ -154,6 +154,9 @@ const permissionDenied = ref(false)
 const showCancelDialog = ref(false)
 const cancelling = ref(false)
 const cancelError = ref("")
+
+const translateStatus = (status) =>
+	status === "Approved" ? __(status, null, "Leave Application") : __(status)
 
 const effectiveDoctype = computed(() => props.doctype || route.params.doctype || "Inno Overtime Request")
 const effectiveName = computed(() => props.name || route.params.name || route.params.id || "")

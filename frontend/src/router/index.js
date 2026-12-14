@@ -50,6 +50,11 @@ const routes = [
 				name: "RequestsHubView",
 				component: () => import("@/views/requests/RequestsHub.vue"),
 			},
+			{
+				path: "/schedule",
+				name: "MyScheduleView",
+				component: () => import("@/views/schedule/MySchedule.vue"),
+			},
 		],
 	},
 	{

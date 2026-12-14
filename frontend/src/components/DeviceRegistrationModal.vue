@@ -4,7 +4,7 @@
 		role="dialog"
 		aria-modal="true"
 		data-testid="mob-device-modal"
-		class="fixed inset-0 z-[10010] bg-slate-900/50 flex items-center justify-center p-4"
+		class="fixed inset-0 z-[10010] bg-gray-900/50 flex items-center justify-center p-4"
 		@click.self="closeModal"
 	>
 		<div class="bg-white rounded-xl w-full max-w-sm p-5 shadow-xl flex flex-col gap-3">

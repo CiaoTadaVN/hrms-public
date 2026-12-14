@@ -24,36 +24,42 @@
 		<ion-content>
 			<ion-refresher slot="fixed" @ionRefresh="handleRefresh($event)"><ion-refresher-content /></ion-refresher>
 			<div class="flex flex-col gap-3 p-4 w-full sm:max-w-xl sm:mx-auto pb-20">
-				<div class="flex flex-row gap-2 overflow-x-auto pb-1">
-					<button
-						v-for="opt in TYPE_FILTERS"
-						:key="opt.value"
-						type="button"
-						:data-testid="`mob-requests-filter-type-${opt.slug}`"
-						:class="[
-							'px-3 py-2 rounded-full text-xs font-medium whitespace-nowrap border min-h-[44px]',
-							selectedType === opt.value ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200',
-						]"
-						@click="setTypeFilter(opt.value)"
-					>
-						{{ __(opt.value) }}
-					</button>
+				<div class="relative">
+					<div class="flex flex-row gap-2 overflow-x-auto pb-1 pr-6 hide-scrollbar">
+						<button
+							v-for="opt in TYPE_FILTERS"
+							:key="opt.value"
+							type="button"
+							:data-testid="`mob-requests-filter-type-${opt.slug}`"
+							:class="[
+								'px-3 py-2 rounded-full text-xs font-medium whitespace-nowrap border min-h-[44px]',
+								selectedType === opt.value ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200',
+							]"
+							@click="setTypeFilter(opt.value)"
+						>
+							{{ __(opt.value) }}
+						</button>
+					</div>
+					<div class="pointer-events-none absolute right-0 top-0 bottom-1 w-6 bg-gradient-to-l from-gray-50 to-transparent" aria-hidden="true" />
 				</div>
 
-				<div class="flex flex-row gap-2 overflow-x-auto pb-1">
-					<button
-						v-for="opt in STATUS_FILTERS"
-						:key="opt.value"
-						type="button"
-						:data-testid="`mob-requests-filter-status-${opt.slug}`"
-						:class="[
-							'px-3 py-2 rounded-full text-xs font-medium whitespace-nowrap border min-h-[44px]',
-							selectedStatus === opt.value ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-200',
-						]"
-						@click="setStatusFilter(opt.value)"
-					>
-						{{ __(opt.value) }}
-					</button>
+				<div class="relative">
+					<div class="flex flex-row gap-2 overflow-x-auto pb-1 pr-6 hide-scrollbar">
+						<button
+							v-for="opt in STATUS_FILTERS"
+							:key="opt.value"
+							type="button"
+							:data-testid="`mob-requests-filter-status-${opt.slug}`"
+							:class="[
+								'px-3 py-2 rounded-full text-xs font-medium whitespace-nowrap border min-h-[44px]',
+								selectedStatus === opt.value ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-200',
+							]"
+							@click="setStatusFilter(opt.value)"
+						>
+							{{ translateStatus(opt.value) }}
+						</button>
+					</div>
+					<div class="pointer-events-none absolute right-0 top-0 bottom-1 w-6 bg-gradient-to-l from-gray-50 to-transparent" aria-hidden="true" />
 				</div>
 
 				<div v-if="loading && !items.length" class="flex py-12 justify-center" data-testid="mob-requests-loading">
@@ -81,7 +87,7 @@
 					>
 						<div class="flex flex-row items-center justify-between gap-2">
 							<span class="text-xs font-medium text-gray-500">{{ __(item.doctype) }}</span>
-							<Badge variant="outline" :theme="statusTheme(normalizedStatus(item))" :label="__(normalizedStatus(item))" size="md" />
+							<Badge variant="outline" :theme="statusTheme(normalizedStatus(item))" :label="translateStatus(normalizedStatus(item))" size="md" />
 						</div>
 						<div class="flex flex-row items-center justify-between gap-2">
 							<span class="text-sm font-semibold text-gray-900 truncate">{{ itemTitle(item) }}</span>
@@ -198,6 +204,11 @@ function normalizedStatus(item) {
 	const raw = item?.normalized_status || item?.approval_status || item?.status || ""
 	if (["Draft", "Open"].includes(raw) || (item?.docstatus === 0 && !raw)) return "Pending"
 	return raw || "Pending"
+}
+
+function translateStatus(status) {
+	if (status === "Approved") return __(status, null, "Leave Application")
+	return __(status)
 }
 
 function statusTheme(status) {

@@ -69,21 +69,25 @@ const visibleQuickLinks = computed(() => {
 		},
 		hasHistoryModule.value && {
 			icon: markRaw(AttendanceIcon),
+			featherIcon: "clock",
 			title: __("Attendance History"),
 			route: "AttendanceHistoryView",
 		},
 		hasCorrectionModule.value && {
 			icon: markRaw(AttendanceIcon),
+			featherIcon: "edit-3",
 			title: __("Correct Attendance"),
 			route: "AttendanceCorrectionFormView",
 		},
 		{
 			icon: markRaw(AttendanceIcon),
+			featherIcon: "user-check",
 			title: __("Request Attendance"),
 			route: "AttendanceRequestFormView",
 		},
 		{
 			icon: markRaw(ShiftIcon),
+			featherIcon: "repeat",
 			title: __("Request a Shift"),
 			route: "ShiftRequestFormView",
 		},

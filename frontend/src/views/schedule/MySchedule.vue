@@ -24,7 +24,7 @@
 		</ion-header>
 
 		<ion-content>
-			<div class="w-full sm:max-w-xl sm:mx-auto min-h-full bg-gray-50 p-3 sm:p-4 flex flex-col gap-4 pb-8">
+			<div class="w-full sm:max-w-xl sm:mx-auto min-h-full bg-gray-50 p-3 sm:p-4 flex flex-col gap-4 pb-20">
 				<div v-if="yesterdayMissingCheckout" role="alert" data-testid="mob-schedule-missing-checkout-banner" class="w-full rounded-xl border border-amber-300 bg-amber-50 p-3.5 flex flex-col gap-2">
 					<div class="flex items-start gap-2">
 						<FeatherIcon name="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -84,9 +84,11 @@
 					</div>
 
 					<div class="flex flex-wrap items-center gap-3 pt-2 border-t border-gray-100 text-[11px] text-gray-600">
-						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-800 inline-block"></span>{{ __("Worked") }}</span>
+						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-green-800 inline-block"></span>{{ __("Worked") }}</span>
 						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded border border-dashed border-gray-400 bg-gray-100 inline-block"></span>{{ __("Weekly Off") }}</span>
 						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-blue-100 border border-blue-300 inline-block"></span>{{ __("On Leave") }}</span>
+						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-red-50 border border-red-200 inline-block"></span>{{ __("Holiday") }}</span>
+						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-50 border border-amber-300 inline-block"></span>{{ __("Today") }}</span>
 					</div>
 				</div>
 
@@ -142,7 +144,7 @@
 <script setup>
 import { computed, inject, onMounted, ref, watch } from "vue"
 import { useRouter } from "vue-router"
-import { IonContent, IonHeader, IonPage } from "@ionic/vue"
+import { IonContent, IonHeader, IonPage, onIonViewWillEnter } from "@ionic/vue"
 import { FeatherIcon, frappeRequest, LoadingIndicator } from "frappe-ui"
 import ShiftRequestSheet from "@/components/ShiftRequestSheet.vue"
 import { getExtensionMethod, loadExtensions } from "@/data/extensions"
@@ -217,10 +219,10 @@ function openShiftSheet(shift) {
 
 function getDayCellClass(cell) {
 	const ring = cell.date === selectedDate.value ? "ring-2 ring-gray-900 ring-offset-1" : ""
-	if (cell.isWorked) return `bg-emerald-800 text-white ${ring}`
+	if (cell.isWorked) return `bg-green-800 text-white ${ring}`
 	if (cell.isWeeklyOff) return `border border-dashed border-gray-300 bg-gray-100 text-gray-500 ${ring}`
 	if (cell.event === "On Leave") return `bg-blue-100 text-blue-900 border border-blue-200 ${ring}`
-	if (cell.isPublicHoliday) return `bg-indigo-50 text-indigo-800 border border-indigo-200 ${ring}`
+	if (cell.isPublicHoliday) return `bg-red-50 text-red-800 border border-red-200 ${ring}`
 	if (cell.date === todayStr) return `bg-amber-50 text-amber-900 border border-amber-300 ${ring}`
 	return `bg-white text-gray-800 border border-gray-200 ${ring}`
 }
@@ -272,9 +274,14 @@ async function loadAll() {
 	}
 }
 
+let hasMounted = false
 watch(currentMonth, () => loadCalendarEvents().catch(() => {}))
 onMounted(async () => {
 	await loadExtensions()
 	await loadAll()
+	hasMounted = true
+})
+onIonViewWillEnter(() => {
+	if (hasMounted) loadAll()
 })
 </script>

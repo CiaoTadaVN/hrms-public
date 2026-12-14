@@ -4,7 +4,7 @@
 		role="dialog"
 		aria-modal="true"
 		data-testid="mob-shift-sheet"
-		class="fixed inset-0 z-[10010] bg-slate-900/50 flex items-end justify-center"
+		class="fixed inset-0 z-[10010] bg-gray-900/50 flex items-end justify-center"
 		@click.self="closeSheet"
 	>
 		<div class="bg-white rounded-t-2xl w-full sm:max-w-xl sm:mx-auto max-h-[88vh] overflow-y-auto p-4 pb-6 flex flex-col gap-3 shadow-xl">
