@@ -1,0 +1,280 @@
+<template>
+	<ion-page>
+		<ion-header class="ion-no-border bg-white border-b border-gray-200">
+			<div class="w-full sm:max-w-xl sm:mx-auto px-3 py-2 flex items-center justify-between gap-2">
+				<div class="flex items-center gap-1 min-w-0">
+					<button
+						type="button"
+						data-testid="mob-schedule-back-btn"
+						class="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100"
+						:aria-label="__('Back')"
+						@click="goBack"
+					>
+						<FeatherIcon name="chevron-left" class="w-5 h-5" />
+					</button>
+					<h1 class="text-[15px] sm:text-lg font-bold text-gray-900 truncate">{{ __("My Schedule") }}</h1>
+				</div>
+				<router-link :to="{ name: 'BranchScheduleView' }" v-slot="{ navigate }">
+					<Button variant="outline" data-testid="mob-schedule-branch-btn" :aria-label="__('Branch Schedule')" class="min-h-[44px] px-2.5 sm:px-3 text-xs font-semibold shrink-0 whitespace-nowrap" @click="navigate">
+						<span class="hidden sm:inline">{{ __("Branch Schedule") }}</span>
+						<span class="sm:hidden">{{ __("Branch") }}</span>
+					</Button>
+				</router-link>
+			</div>
+		</ion-header>
+
+		<ion-content>
+			<div class="w-full sm:max-w-xl sm:mx-auto min-h-full bg-gray-50 p-3 sm:p-4 flex flex-col gap-4 pb-8">
+				<div v-if="yesterdayMissingCheckout" role="alert" data-testid="mob-schedule-missing-checkout-banner" class="w-full rounded-xl border border-amber-300 bg-amber-50 p-3.5 flex flex-col gap-2">
+					<div class="flex items-start gap-2">
+						<FeatherIcon name="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+						<div class="text-xs text-amber-900 leading-relaxed">
+							<div class="font-bold">{{ __("Missing check-out yesterday") }}</div>
+							<div>{{ __("Tap to view yesterday's shift or submit an attendance correction.") }}</div>
+						</div>
+					</div>
+					<div class="flex items-center gap-2">
+						<Button variant="outline" data-testid="mob-schedule-jump-yesterday" class="min-h-[44px] text-xs border-amber-400 text-amber-900" @click="jumpToYesterday">
+							{{ __("View Yesterday") }}
+						</Button>
+						<router-link :to="{ name: 'AttendanceCorrectionFormView', query: { date: yesterdayDate, shift_assignment: yesterdayShift?.name || undefined } }" v-slot="{ navigate }">
+							<Button variant="solid" data-testid="mob-schedule-correct-yesterday" class="min-h-[44px] text-xs" @click="navigate">
+								{{ __("Correct Attendance") }}
+							</Button>
+						</router-link>
+					</div>
+				</div>
+
+				<div class="bg-white rounded-xl border border-gray-200 p-3 flex flex-col gap-3">
+					<div class="flex items-center justify-between gap-1">
+						<button type="button" data-testid="mob-schedule-prev-month" class="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-lg border border-gray-200 text-gray-700" :aria-label="__('Previous Month')" @click="shiftMonth(-1)">
+							<FeatherIcon name="chevron-left" class="w-5 h-5" />
+						</button>
+						<div class="flex items-center justify-center gap-1.5 min-w-0">
+							<span data-testid="mob-schedule-month-label" class="text-[13px] sm:text-sm font-bold text-gray-900 whitespace-nowrap">{{ __("Month {0}", [currentMonth.format("MM/YYYY")]) }}</span>
+							<button type="button" data-testid="mob-schedule-today-btn" class="min-h-[44px] px-2 sm:px-2.5 rounded-lg border border-gray-200 text-[11px] sm:text-xs font-semibold text-gray-700 hover:bg-gray-50 whitespace-nowrap shrink-0" @click="selectToday">
+								{{ __("Today") }}
+							</button>
+						</div>
+						<button type="button" data-testid="mob-schedule-next-month" class="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-lg border border-gray-200 text-gray-700" :aria-label="__('Next Month')" @click="shiftMonth(1)">
+							<FeatherIcon name="chevron-right" class="w-5 h-5" />
+						</button>
+					</div>
+
+					<div class="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-gray-500">
+						<div v-for="wd in WEEKDAYS" :key="wd">{{ wd }}</div>
+					</div>
+
+					<div class="grid grid-cols-7 gap-1">
+						<div v-for="blank in leadingBlanks" :key="`b-${blank}`" />
+						<button
+							v-for="cell in calendarDays"
+							:key="cell.date"
+							type="button"
+							:data-testid="`mob-schedule-day-${cell.date}`"
+							class="min-h-[46px] rounded-lg p-1 flex flex-col items-center justify-center gap-0.5 transition text-xs"
+							:class="getDayCellClass(cell)"
+							@click="selectedDate = cell.date"
+						>
+							<span class="font-bold leading-none">{{ cell.day }}</span>
+							<span v-if="cell.shifts.length > 0" class="text-[10px] leading-none font-medium opacity-90">
+								{{ __("{0} shift(s)", [cell.shifts.length]) }}
+							</span>
+						</button>
+					</div>
+
+					<div class="flex flex-wrap items-center gap-3 pt-2 border-t border-gray-100 text-[11px] text-gray-600">
+						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-800 inline-block"></span>{{ __("Worked") }}</span>
+						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded border border-dashed border-gray-400 bg-gray-100 inline-block"></span>{{ __("Weekly Off") }}</span>
+						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-blue-100 border border-blue-300 inline-block"></span>{{ __("On Leave") }}</span>
+					</div>
+				</div>
+
+				<div class="flex flex-col gap-2.5">
+					<div class="flex items-center justify-between gap-2">
+						<h2 class="text-sm font-bold text-gray-900">{{ __("Shifts on {0}", [dayjs(selectedDate).format("DD/MM/YYYY")]) }}</h2>
+						<router-link :to="{ name: 'AttendanceCorrectionFormView', query: { date: selectedDate } }" v-slot="{ navigate }">
+							<button type="button" data-testid="mob-schedule-correct-day" class="min-h-[44px] px-2 text-xs font-semibold text-blue-700 hover:underline" @click="navigate">
+								{{ __("Correct Attendance") }}
+							</button>
+						</router-link>
+					</div>
+
+					<div v-if="loading" class="bg-white rounded-xl border border-gray-200 p-6 flex items-center justify-center gap-2 text-gray-600">
+						<LoadingIndicator class="w-5 h-5" />
+						<span class="text-sm">{{ __("Loading...") }}</span>
+					</div>
+
+					<div v-else-if="loadError" role="alert" data-testid="mob-schedule-error" class="bg-red-50 rounded-xl border border-red-200 p-4 flex flex-col items-center gap-2 text-center">
+						<span class="text-xs text-red-800 font-medium">{{ loadError }}</span>
+						<Button variant="outline" class="min-h-[44px]" @click="loadAll">{{ __("Retry") }}</Button>
+					</div>
+
+					<div v-else-if="selectedDayShifts.length === 0" data-testid="mob-schedule-empty-day" class="bg-white rounded-xl border border-gray-200 p-6 text-center text-xs text-gray-500">
+						{{ __("No shifts scheduled for this date.") }}
+					</div>
+
+					<button
+						v-for="shift in selectedDayShifts"
+						:key="shift.name"
+						type="button"
+						data-testid="mob-schedule-shift-card"
+						class="min-h-[56px] w-full bg-white rounded-xl border border-gray-200 p-3.5 flex items-center justify-between gap-3 text-left hover:border-gray-400 active:scale-[0.99] transition"
+						@click="openShiftSheet(shift)"
+					>
+						<div class="flex flex-col gap-1 min-w-0">
+							<span class="text-sm font-bold text-gray-900 truncate">{{ shift.shift_type }}</span>
+							<span class="text-xs text-gray-500 font-mono">{{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}</span>
+						</div>
+						<div class="flex items-center gap-1.5 text-xs font-semibold text-gray-600 shrink-0">
+							<span>{{ __("Request") }}</span>
+							<FeatherIcon name="chevron-right" class="w-4 h-4" />
+						</div>
+					</button>
+				</div>
+			</div>
+
+			<ShiftRequestSheet v-model="sheetOpen" :date="selectedDate" :shift="activeShift" @submitted="loadAll" />
+		</ion-content>
+	</ion-page>
+</template>
+
+<script setup>
+import { computed, inject, onMounted, ref, watch } from "vue"
+import { useRouter } from "vue-router"
+import { IonContent, IonHeader, IonPage } from "@ionic/vue"
+import { FeatherIcon, frappeRequest, LoadingIndicator } from "frappe-ui"
+import ShiftRequestSheet from "@/components/ShiftRequestSheet.vue"
+import { getExtensionMethod, loadExtensions } from "@/data/extensions"
+
+const __ = inject("$translate")
+const dayjs = inject("$dayjs")
+const employee = inject("$employee")
+const router = useRouter()
+
+const todayStr = dayjs().format("YYYY-MM-DD")
+const yesterdayDate = dayjs().subtract(1, "day").format("YYYY-MM-DD")
+
+const currentMonth = ref(dayjs().startOf("month"))
+const selectedDate = ref(todayStr)
+const shifts = ref([])
+const calendarEvents = ref({})
+const publicHolidayDates = ref(new Set())
+const yesterdayMissingCheckout = ref(false)
+const loading = ref(false)
+const loadError = ref("")
+const sheetOpen = ref(false)
+const activeShift = ref(null)
+
+const WEEKDAYS = computed(() => [__("Mon"), __("Tue"), __("Wed"), __("Thu"), __("Fri"), __("Sat"), __("Sun")])
+const leadingBlanks = computed(() => {
+	const jsDay = currentMonth.value.day()
+	return jsDay === 0 ? 6 : jsDay - 1
+})
+
+const calendarDays = computed(() => {
+	const total = currentMonth.value.daysInMonth()
+	const list = []
+	for (let day = 1; day <= total; day += 1) {
+		const date = currentMonth.value.date(day).format("YYYY-MM-DD")
+		const ev = calendarEvents.value[date] || ""
+		const isPublicHoliday = publicHolidayDates.value.has(date)
+		list.push({
+			day,
+			date,
+			shifts: shiftsForDate(date),
+			event: ev,
+			isWorked: ["Present", "Work From Home", "Half Day"].includes(ev),
+			isPublicHoliday,
+			isWeeklyOff: ev === "Holiday" && !isPublicHoliday,
+		})
+	}
+	return list
+})
+
+const selectedDayShifts = computed(() => shiftsForDate(selectedDate.value))
+const yesterdayShift = computed(() => shiftsForDate(yesterdayDate)[0] || null)
+
+const shiftsForDate = (dateStr) => shifts.value.filter((s) => s.start_date <= dateStr && (!s.end_date || s.end_date >= dateStr))
+const formatTime = (t) => String(t || "").split(":").slice(0, 2).join(":")
+const goBack = () => (window.history.length > 1 ? router.back() : router.push({ name: "Home" }))
+const shiftMonth = (delta) => (currentMonth.value = currentMonth.value.add(delta, "month"))
+
+function selectToday() {
+	currentMonth.value = dayjs().startOf("month")
+	selectedDate.value = todayStr
+}
+
+function jumpToYesterday() {
+	currentMonth.value = dayjs(yesterdayDate).startOf("month")
+	selectedDate.value = yesterdayDate
+}
+
+function openShiftSheet(shift) {
+	activeShift.value = shift
+	sheetOpen.value = true
+}
+
+function getDayCellClass(cell) {
+	const ring = cell.date === selectedDate.value ? "ring-2 ring-gray-900 ring-offset-1" : ""
+	if (cell.isWorked) return `bg-emerald-800 text-white ${ring}`
+	if (cell.isWeeklyOff) return `border border-dashed border-gray-300 bg-gray-100 text-gray-500 ${ring}`
+	if (cell.event === "On Leave") return `bg-blue-100 text-blue-900 border border-blue-200 ${ring}`
+	if (cell.isPublicHoliday) return `bg-indigo-50 text-indigo-800 border border-indigo-200 ${ring}`
+	if (cell.date === todayStr) return `bg-amber-50 text-amber-900 border border-amber-300 ${ring}`
+	return `bg-white text-gray-800 border border-gray-200 ${ring}`
+}
+
+async function loadCalendarEvents() {
+	if (!employee.data?.name) return
+	const res = await frappeRequest({
+		url: "/api/method/hrms.api.get_attendance_calendar_events",
+		params: {
+			employee: employee.data.name,
+			from_date: currentMonth.value.startOf("month").format("YYYY-MM-DD"),
+			to_date: currentMonth.value.endOf("month").format("YYYY-MM-DD"),
+		},
+	})
+	calendarEvents.value = res?.message ?? res ?? {}
+}
+
+async function checkYesterdayMissingCheckout() {
+	const historyMethod = getExtensionMethod("mobile_attendance", "checkin_history_method")
+	if (!historyMethod) return
+	try {
+		const res = await frappeRequest({ url: `/api/method/${historyMethod}`, params: { from_date: yesterdayDate, to_date: yesterdayDate, page: 1, page_size: 30 } })
+		const rows = (res?.message ?? res ?? {}).rows || []
+		const inCount = rows.filter((r) => r.log_type === "IN").length
+		const outCount = rows.filter((r) => r.log_type === "OUT").length
+		yesterdayMissingCheckout.value = inCount > 0 && inCount > outCount
+	} catch {
+		yesterdayMissingCheckout.value = false
+	}
+}
+
+async function loadAll() {
+	if (!employee.data?.name) return
+	loading.value = true
+	loadError.value = ""
+	try {
+		const [shiftsRes, holidaysRes] = await Promise.all([
+			frappeRequest({ url: "/api/method/hrms.api.get_shifts", params: { employee: employee.data.name } }),
+			frappeRequest({ url: "/api/method/hrms.api.get_holidays_for_employee", params: { employee: employee.data.name } }),
+			loadCalendarEvents(),
+			checkYesterdayMissingCheckout(),
+		])
+		shifts.value = shiftsRes?.message ?? shiftsRes ?? []
+		publicHolidayDates.value = new Set((holidaysRes?.message ?? holidaysRes ?? []).map((h) => h.holiday_date))
+	} catch (err) {
+		loadError.value = err?.messages?.[0] || err?.message || __("Request failed.")
+	} finally {
+		loading.value = false
+	}
+}
+
+watch(currentMonth, () => loadCalendarEvents().catch(() => {}))
+onMounted(async () => {
+	await loadExtensions()
+	await loadAll()
+})
+</script>

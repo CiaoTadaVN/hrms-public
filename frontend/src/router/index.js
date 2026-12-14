@@ -45,6 +45,11 @@ const routes = [
 				name: "SalarySlipsDashboard",
 				component: () => import("@/views/salary_slip/Dashboard.vue"),
 			},
+			{
+				path: "/requests",
+				name: "RequestsHubView",
+				component: () => import("@/views/requests/RequestsHub.vue"),
+			},
 		],
 	},
 	{
@@ -71,6 +76,26 @@ const routes = [
 		path: "/invalid-employee",
 		name: "InvalidEmployee",
 		component: () => import("@/views/InvalidEmployee.vue"),
+	},
+	{
+		path: "/requests/:doctype/:name",
+		name: "RequestDetailView",
+		props: true,
+		component: () => import("@/views/requests/RequestDetail.vue"),
+	},
+	{
+		path: "/overtime/new",
+		name: "OvertimeRequestFormView",
+		component: () => import("@/views/overtime/OvertimeRequestForm.vue"),
+	},
+	{
+		path: "/overtime/:name",
+		name: "InnoOvertimeRequestDetailView",
+		props: (route) => ({
+			doctype: "Inno Overtime Request",
+			name: route.params.name,
+		}),
+		component: () => import("@/views/requests/RequestDetail.vue"),
 	},
 	...attendanceRoutes,
 	...leaveRoutes,

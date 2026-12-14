@@ -52,6 +52,32 @@ const routes = [
 		path: "/employee-checkins",
 		component: () => import("@/views/attendance/EmployeeCheckinList.vue"),
 	},
+	{
+		name: "AttendanceHistoryView",
+		path: "/attendance/history",
+		component: () => import("@/views/attendance/AttendanceHistory.vue"),
+	},
+	{
+		name: "AttendanceCorrectionFormView",
+		path: "/attendance/correction/new",
+		component: () => import("@/views/attendance/AttendanceCorrectionForm.vue"),
+	},
+	{
+		name: "InnoAttendanceCorrectionDetailView",
+		path: "/attendance/correction/:name",
+		props: true,
+		component: () => import("@/views/attendance/AttendanceCorrectionDetail.vue"),
+	},
+	{
+		name: "MyScheduleView",
+		path: "/schedule",
+		component: () => import("@/views/schedule/MySchedule.vue"),
+	},
+	{
+		name: "BranchScheduleView",
+		path: "/schedule/branch",
+		component: () => import("@/views/schedule/BranchScheduleCards.vue"),
+	},
 ]
 
 export default routes

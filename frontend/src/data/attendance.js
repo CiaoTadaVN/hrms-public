@@ -50,7 +50,6 @@ export const myAttendanceRequests = createResource({
 	url: "hrms.api.get_attendance_requests",
 	params: {
 		employee: employeeResource.data.name,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:my_attendance_requests",
@@ -70,7 +69,6 @@ export const myShiftRequests = createResource({
 	url: "hrms.api.get_shift_requests",
 	params: {
 		employee: employeeResource.data.name,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:my_shift_requests",
@@ -85,7 +83,6 @@ export const teamShiftRequests = createResource({
 		employee: employeeResource.data.name,
 		approver_id: employeeResource.data.user_id,
 		for_approval: 1,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:team_shift_requests",
@@ -98,7 +95,6 @@ export const teamAttendanceRequests = createResource({
 	params: {
 		employee: employeeResource.data.name,
 		for_approval: 1,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:team_attendance_requests",

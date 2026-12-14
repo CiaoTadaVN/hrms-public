@@ -1,19 +1,20 @@
 <template>
 	<ion-page>
 		<ion-content class="ion-padding">
-			<div class="flex flex-col h-screen w-screen">
-				<div class="w-full sm:w-96">
+			<div class="flex flex-col min-h-screen w-full">
+				<div class="w-full sm:max-w-xl sm:mx-auto">
 					<header
 						class="flex flex-row bg-white shadow-sm py-4 px-3 items-center justify-between border-b sticky top-0 z-10"
 					>
 						<div class="flex flex-row items-center">
-							<Button
-								variant="ghost"
-								class="!pl-0 hover:bg-white"
+							<button
+								type="button"
+								class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100"
+								:aria-label="__('Back')"
 								@click="router.back()"
 							>
 								<FeatherIcon name="chevron-left" class="h-5 w-5" />
-							</Button>
+							</button>
 							<h2 class="text-xl font-semibold text-gray-900">{{ __("Profile") }}</h2>
 						</div>
 					</header>
@@ -99,7 +100,7 @@
 							@click="logout"
 							variant="outline"
 							theme="red"
-							class="w-full shadow py-4 mt-5"
+							class="w-full shadow min-h-[44px] mt-5"
 						>
 							<template #prefix>
 								<FeatherIcon name="log-out" class="w-4" />

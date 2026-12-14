@@ -1,0 +1,390 @@
+<template>
+	<div
+		v-if="modelValue"
+		role="dialog"
+		aria-modal="true"
+		data-testid="mob-shift-sheet"
+		class="fixed inset-0 z-[10010] bg-slate-900/50 flex items-end justify-center"
+		@click.self="closeSheet"
+	>
+		<div class="bg-white rounded-t-2xl w-full sm:max-w-xl sm:mx-auto max-h-[88vh] overflow-y-auto p-4 pb-6 flex flex-col gap-3 shadow-xl">
+			<div class="flex items-center justify-between gap-2 pb-2 border-b border-gray-200">
+				<div class="min-w-0">
+					<h3 class="text-base font-bold text-gray-900 truncate">{{ shift?.shift_type || __("Shift Request") }}</h3>
+					<p class="text-xs text-gray-500">
+						{{ dayjs(date).format("DD/MM/YYYY") }}
+						<span v-if="shift?.start_time"> &middot; {{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}</span>
+					</p>
+				</div>
+				<button type="button" data-testid="mob-shift-sheet-close" class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100" :aria-label="__('Close')" @click="closeSheet">
+					<FeatherIcon name="x" class="w-5 h-5" />
+				</button>
+			</div>
+
+			<div class="grid grid-cols-2 gap-1.5">
+				<button
+					v-for="tab in MODE_TABS"
+					:key="tab.id"
+					type="button"
+					:data-testid="`mob-shift-sheet-tab-${tab.id}`"
+					class="min-h-[44px] px-2 rounded-lg border text-xs font-semibold transition"
+					:class="mode === tab.id ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300'"
+					@click="mode = tab.id"
+				>
+					{{ tab.label }}
+				</button>
+			</div>
+
+			<div v-if="hasDuplicatePending" role="alert" data-testid="mob-shift-sheet-duplicate-warning" class="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-900 font-medium">
+				{{ __("A pending request already exists for this date.") }}
+			</div>
+
+			<template v-if="mode === 'leave'">
+				<label class="flex flex-col gap-1">
+					<span class="text-xs font-semibold text-gray-700">{{ __("Leave Type") }} <span class="text-red-600">*</span></span>
+					<select v-model="leaveType" data-testid="mob-shift-sheet-leave-type" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
+						<option value="">{{ __("Select Leave Type") }}</option>
+						<option v-for="lt in leaveTypeOptions" :key="lt" :value="lt">{{ lt }}</option>
+					</select>
+				</label>
+
+				<label class="flex items-center gap-2.5 min-h-[44px] cursor-pointer select-none">
+					<input v-model="hasMakeupShift" type="checkbox" data-testid="mob-shift-sheet-makeup-toggle" class="w-5 h-5 rounded border-gray-300 text-gray-900" />
+					<span class="text-sm font-medium text-gray-800">{{ __("Has makeup shift") }}</span>
+				</label>
+
+				<div v-if="hasMakeupShift" class="grid grid-cols-2 gap-2">
+					<label class="flex flex-col gap-1">
+						<span class="text-xs font-semibold text-gray-700">{{ __("Makeup Date") }}</span>
+						<input v-model="makeupDate" type="date" data-testid="mob-shift-sheet-makeup-date" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white" />
+					</label>
+					<label class="flex flex-col gap-1">
+						<span class="text-xs font-semibold text-gray-700">{{ __("Makeup Shift") }}</span>
+						<select v-model="makeupShiftType" data-testid="mob-shift-sheet-makeup-shift" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white">
+							<option value="">{{ __("Select Shift Type") }}</option>
+							<option v-for="st in shiftTypeOptions" :key="st.name" :value="st.name">{{ st.name }}</option>
+						</select>
+					</label>
+				</div>
+			</template>
+
+			<template v-else-if="mode === 'swap'">
+				<label class="flex flex-col gap-1">
+					<span class="text-xs font-semibold text-gray-700">{{ __("Colleague") }} <span class="text-red-600">*</span></span>
+					<select v-model="targetEmployee" data-testid="mob-shift-sheet-target-employee" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
+						<option value="">{{ __("Select employee...") }}</option>
+						<option v-for="emp in colleagueOptions" :key="emp.name" :value="emp.name">{{ emp.employee_name || emp.name }}</option>
+					</select>
+				</label>
+
+				<div class="grid grid-cols-2 gap-2">
+					<label class="flex flex-col gap-1">
+						<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Date") }}</span>
+						<input v-model="targetDate" type="date" data-testid="mob-shift-sheet-target-date" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white" />
+					</label>
+					<label class="flex flex-col gap-1">
+						<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Shift") }} <span class="text-red-600">*</span></span>
+						<select v-model="targetAssignment" data-testid="mob-shift-sheet-target-shift" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white">
+							<option value="">{{ __("Select shift") }}</option>
+							<option v-for="sa in targetShifts" :key="sa.name" :value="sa.name">{{ sa.shift_type }}</option>
+						</select>
+					</label>
+				</div>
+			</template>
+
+			<template v-else-if="mode === 'handover'">
+				<label class="flex flex-col gap-1">
+					<span class="text-xs font-semibold text-gray-700">{{ __("Handover to") }} <span class="text-red-600">*</span></span>
+					<select v-model="targetEmployee" data-testid="mob-shift-sheet-handover-employee" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
+						<option value="">{{ __("Select employee...") }}</option>
+						<option v-for="emp in freeColleagues" :key="emp.name" :value="emp.name">{{ emp.employee_name || emp.name }}</option>
+					</select>
+					<span v-if="!loadingColleagues && freeColleagues.length === 0" class="text-xs text-gray-500">
+						{{ __("No free colleagues available for this shift.") }}
+					</span>
+				</label>
+			</template>
+
+			<template v-else-if="mode === 'change_shift'">
+				<label class="flex flex-col gap-1">
+					<span class="text-xs font-semibold text-gray-700">{{ __("Proposed Shift") }} <span class="text-red-600">*</span></span>
+					<select v-model="newShiftType" data-testid="mob-shift-sheet-new-shift" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
+						<option value="">{{ __("Select Shift Type") }}</option>
+						<option v-for="st in availableChangeShiftTypes" :key="st.name" :value="st.name">{{ st.name }}</option>
+					</select>
+				</label>
+			</template>
+
+			<label class="flex flex-col gap-1">
+				<span class="text-xs font-semibold text-gray-700">{{ __("Approver") }}</span>
+				<select v-model="approver" data-testid="mob-shift-sheet-approver" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
+					<option value="">{{ __("Select approver") }}</option>
+					<option v-for="ap in activeApprovers" :key="ap.name" :value="ap.name">{{ ap.full_name || ap.name }}</option>
+				</select>
+			</label>
+
+			<label class="flex flex-col gap-1">
+				<span class="text-xs font-semibold text-gray-700">{{ __("Reason") }}</span>
+				<textarea v-model="reason" rows="2" data-testid="mob-shift-sheet-reason" :placeholder="__('Enter reason...')" class="w-full rounded-lg border border-gray-300 p-2.5 text-sm bg-white"></textarea>
+			</label>
+
+			<div data-testid="mob-shift-sheet-summary" class="rounded-lg bg-gray-100 px-3 py-2 text-xs text-gray-700 font-medium">
+				{{ summaryLine }}
+			</div>
+			<p v-if="submitError" class="text-xs font-medium text-red-600">{{ submitError }}</p>
+
+			<Button variant="solid" data-testid="mob-shift-sheet-submit" class="min-h-[44px] w-full text-sm font-semibold" :loading="submitting" :disabled="submitting || hasDuplicatePending" @click="submitRequest">
+				{{ __("Submit Request") }}
+			</Button>
+		</div>
+	</div>
+</template>
+
+<script setup>
+import { computed, inject, ref, watch } from "vue"
+import { FeatherIcon, frappeRequest, toast } from "frappe-ui"
+import { getExtensionMethod } from "@/data/extensions"
+
+const props = defineProps({
+	modelValue: { type: Boolean, default: false },
+	date: { type: String, default: "" },
+	shift: { type: Object, default: null },
+})
+const emit = defineEmits(["update:modelValue", "submitted"])
+
+const __ = inject("$translate")
+const dayjs = inject("$dayjs")
+const employee = inject("$employee")
+
+const mode = ref("leave")
+const leaveType = ref("")
+const hasMakeupShift = ref(false)
+const makeupDate = ref("")
+const makeupShiftType = ref("")
+const targetEmployee = ref("")
+const targetDate = ref("")
+const targetAssignment = ref("")
+const newShiftType = ref("")
+const approver = ref("")
+const reason = ref("")
+const submitting = ref(false)
+const submitError = ref("")
+
+const leaveTypeOptions = ref([])
+const shiftTypeOptions = ref([])
+const leaveApprovers = ref([])
+const shiftApprovers = ref([])
+const colleagueOptions = ref([])
+const freeColleagues = ref([])
+const targetShifts = ref([])
+const loadingColleagues = ref(false)
+const pendingLeaveExists = ref(false)
+const pendingShiftExists = ref(false)
+
+const MODE_TABS = computed(() => [
+	{ id: "leave", label: __("Leave") },
+	{ id: "swap", label: __("Shift Swap") },
+	{ id: "handover", label: __("Handover") },
+	{ id: "change_shift", label: __("Change Shift") },
+])
+const activeApprovers = computed(() => (mode.value === "leave" ? leaveApprovers.value : shiftApprovers.value))
+const availableChangeShiftTypes = computed(() => shiftTypeOptions.value.filter((st) => st.name !== props.shift?.shift_type))
+const hasDuplicatePending = computed(() => (mode.value === "leave" ? pendingLeaveExists.value : pendingShiftExists.value))
+
+const summaryLine = computed(() => {
+	const d = props.date ? dayjs(props.date).format("DD/MM/YYYY") : ""
+	const st = props.shift?.shift_type || ""
+	if (mode.value === "leave") {
+		const base = __("Request leave on {0} ({1})", [d, leaveType.value || st])
+		return hasMakeupShift.value && makeupDate.value
+			? `${base} · ${__("Makeup")}: ${dayjs(makeupDate.value).format("DD/MM")} ${makeupShiftType.value}`
+			: base
+	}
+	if (mode.value === "swap") {
+		const col = colleagueOptions.value.find((e) => e.name === targetEmployee.value)
+		return __("Swap {0} ({1}) with {2}", [st, d, col?.employee_name || targetEmployee.value || "..."])
+	}
+	if (mode.value === "handover") {
+		const col = freeColleagues.value.find((e) => e.name === targetEmployee.value)
+		return __("Handover {0} ({1}) to {2}", [st, d, col?.employee_name || targetEmployee.value || "..."])
+	}
+	return __("Change {0} to {1} on {2}", [st, newShiftType.value || "...", d])
+})
+
+const formatTime = (t) => String(t || "").split(":").slice(0, 2).join(":")
+const closeSheet = () => emit("update:modelValue", false)
+
+function resetForm() {
+	leaveType.value = ""
+	hasMakeupShift.value = false
+	makeupDate.value = ""
+	makeupShiftType.value = ""
+	targetEmployee.value = ""
+	targetDate.value = props.date || ""
+	targetAssignment.value = ""
+	newShiftType.value = ""
+	reason.value = ""
+	submitError.value = ""
+	targetShifts.value = []
+	approver.value = activeApprovers.value[0]?.name || ""
+}
+
+async function loadInitialData() {
+	if (!props.modelValue || !props.date || !employee.data?.name) return
+	const empName = employee.data.name
+	const [ltRes, laRes, saRes, stRes, empRes] = await Promise.allSettled([
+		frappeRequest({ url: "/api/method/hrms.api.get_leave_types", params: { employee: empName, date: props.date } }),
+		frappeRequest({ url: "/api/method/hrms.api.get_leave_approval_details", params: { employee: empName } }),
+		frappeRequest({ url: "/api/method/hrms.api.get_shift_request_approvers", params: { employee: empName } }),
+		frappeRequest({ url: "/api/method/frappe.client.get_list", params: { doctype: "Shift Type", fields: JSON.stringify(["name"]), limit_page_length: 100 } }),
+		frappeRequest({ url: "/api/method/hrms.api.get_all_employees" }),
+		checkDuplicates(empName, props.date),
+	])
+	if (ltRes.status === "fulfilled") {
+		leaveTypeOptions.value = ltRes.value?.message || ltRes.value || []
+		if (!leaveType.value && leaveTypeOptions.value.length) leaveType.value = leaveTypeOptions.value[0]
+	}
+	if (laRes.status === "fulfilled") leaveApprovers.value = (laRes.value?.message || laRes.value || {}).department_approvers || []
+	if (saRes.status === "fulfilled") shiftApprovers.value = saRes.value?.message || saRes.value || []
+	if (stRes.status === "fulfilled") shiftTypeOptions.value = stRes.value?.message || stRes.value || []
+	if (empRes.status === "fulfilled") {
+		const all = empRes.value?.message || empRes.value || []
+		colleagueOptions.value = all.filter((e) => e.status === "Active" && e.name !== empName)
+	}
+	approver.value = activeApprovers.value[0]?.name || ""
+}
+
+async function checkDuplicates(empName, dateStr) {
+	pendingLeaveExists.value = false
+	pendingShiftExists.value = false
+	try {
+		const [lRes, sRes] = await Promise.all([
+			frappeRequest({
+				url: "/api/method/frappe.client.get_list",
+				params: { doctype: "Leave Application", fields: JSON.stringify(["name"]), filters: JSON.stringify([["employee", "=", empName], ["docstatus", "=", 0], ["status", "=", "Open"], ["from_date", "<=", dateStr], ["to_date", ">=", dateStr]]), limit_page_length: 1 },
+			}),
+			frappeRequest({
+				url: "/api/method/frappe.client.get_list",
+				params: { doctype: "Shift Request", fields: JSON.stringify(["name"]), filters: JSON.stringify([["employee", "=", empName], ["docstatus", "=", 0], ["status", "not in", ["Rejected", "Cancelled"]], ["from_date", "<=", dateStr], ["to_date", ">=", dateStr]]), limit_page_length: 1 },
+			}),
+		])
+		pendingLeaveExists.value = (lRes?.message || lRes || []).length > 0
+		pendingShiftExists.value = (sRes?.message || sRes || []).length > 0
+	} catch {
+		// Server validation remains authoritative if list query is restricted.
+	}
+}
+
+async function loadFreeColleagues() {
+	const method = getExtensionMethod("mobile_attendance", "free_colleagues_method")
+	if (!method || !props.date || !props.shift?.shift_type) {
+		freeColleagues.value = colleagueOptions.value
+		return
+	}
+	loadingColleagues.value = true
+	try {
+		const res = await frappeRequest({
+			url: `/api/method/${method}`,
+			params: { date: props.date, shift_type: props.shift.shift_type, branch: props.shift.custom_work_branch || employee.data?.branch },
+		})
+		freeColleagues.value = res?.message ?? res ?? []
+	} catch {
+		freeColleagues.value = []
+	} finally {
+		loadingColleagues.value = false
+	}
+}
+
+async function loadTargetShifts() {
+	targetAssignment.value = ""
+	targetShifts.value = []
+	if (!targetEmployee.value || !targetDate.value) return
+	const customMethod = getExtensionMethod("mobile_attendance", "employee_assignments_method")
+	try {
+		if (customMethod) {
+			const res = await frappeRequest({ url: `/api/method/${customMethod}`, params: { employee: targetEmployee.value, date: targetDate.value } })
+			targetShifts.value = res?.message ?? res ?? []
+		} else {
+			const res = await frappeRequest({ url: "/api/method/hrms.api.get_shifts", params: { employee: targetEmployee.value } })
+			const rows = res?.message ?? res ?? []
+			targetShifts.value = rows.filter((r) => r.start_date <= targetDate.value && (!r.end_date || r.end_date >= targetDate.value))
+		}
+		if (targetShifts.value.length === 1) targetAssignment.value = targetShifts.value[0].name
+	} catch {
+		targetShifts.value = []
+	}
+}
+
+watch(() => [props.modelValue, props.date, props.shift?.name], ([open]) => {
+	if (open) {
+		mode.value = "leave"
+		resetForm()
+		loadInitialData()
+	}
+})
+watch(mode, (val) => {
+	submitError.value = ""
+	approver.value = activeApprovers.value[0]?.name || ""
+	if (val === "handover") loadFreeColleagues()
+})
+watch([targetEmployee, targetDate], () => {
+	if (mode.value === "swap") loadTargetShifts()
+})
+
+function buildPayload() {
+	if (mode.value === "leave") {
+		if (!leaveType.value) return { error: __("Leave Type is required.") }
+		return {
+			doc: {
+				doctype: "Leave Application",
+				employee: employee.data.name,
+				leave_type: leaveType.value,
+				from_date: props.date,
+				to_date: props.date,
+				leave_approver: approver.value || undefined,
+				description: reason.value.trim(),
+				custom_has_makeup_shift: hasMakeupShift.value ? 1 : 0,
+				...(hasMakeupShift.value ? { custom_makeup_date: makeupDate.value, custom_makeup_shift_type: makeupShiftType.value } : {}),
+			},
+		}
+	}
+	const doc = {
+		doctype: "Shift Request",
+		employee: employee.data.name,
+		from_date: props.date,
+		to_date: props.date,
+		custom_source_assignment: props.shift?.name,
+		approver: approver.value || undefined,
+		custom_reason: reason.value.trim() || undefined,
+	}
+	if (mode.value === "swap") {
+		if (!targetEmployee.value || !targetAssignment.value) return { error: __("Choose the colleague's shift and its date.") }
+		return { doc: { ...doc, custom_request_type: "Swap", custom_target_employee: targetEmployee.value, custom_target_date: targetDate.value, custom_target_assignment: targetAssignment.value } }
+	}
+	if (mode.value === "handover") {
+		if (!targetEmployee.value) return { error: __("Choose the recipient or colleague.") }
+		return { doc: { ...doc, custom_request_type: "Handover", custom_target_employee: targetEmployee.value } }
+	}
+	if (!newShiftType.value) return { error: __("Shift Type is required.") }
+	return { doc: { ...doc, custom_request_type: "Change Shift", shift_type: newShiftType.value } }
+}
+
+async function submitRequest() {
+	if (hasDuplicatePending.value || submitting.value) return
+	submitError.value = ""
+	const built = buildPayload()
+	if (built.error) return (submitError.value = built.error)
+	submitting.value = true
+	try {
+		await frappeRequest({ url: "/api/method/frappe.client.insert", method: "POST", params: { doc: JSON.stringify(built.doc) } })
+		toast({ title: __("Success"), text: __("Request submitted."), icon: "check-circle", position: "bottom-center", iconClasses: "text-green-500" })
+		resetForm()
+		closeSheet()
+		emit("submitted")
+	} catch (err) {
+		submitError.value = err?.messages?.[0] || err?.message || __("Request failed.")
+	} finally {
+		submitting.value = false
+	}
+}
+</script>

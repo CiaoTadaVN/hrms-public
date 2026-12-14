@@ -1,20 +1,22 @@
 <template>
 	<ion-page>
 		<ion-content class="ion-padding">
-			<div class="flex flex-col h-screen w-screen">
-				<div class="w-full sm:w-96">
+			<div class="flex flex-col min-h-screen w-full">
+				<div class="w-full sm:max-w-xl sm:mx-auto">
 					<header
 						class="flex flex-row bg-white shadow-sm py-4 px-3 items-center justify-between border-b sticky top-0 z-10"
 					>
 						<div class="flex flex-row items-center">
-							<Button
-								variant="ghost"
-								class="!pl-0 hover:bg-white"
+							<button
+								type="button"
+								class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100"
+								:aria-label="__('Back')"
+								data-testid="mob-notifications-back-btn"
 								@click="router.back()"
 							>
 								<FeatherIcon name="chevron-left" class="h-5 w-5" />
-							</Button>
-							<h2 class="text-xl font-semibold text-gray-900">{{ __("Notifications") }} </h2>
+							</button>
+							<h2 class="text-xl font-semibold text-gray-900">{{ __("Notifications") }}</h2>
 						</div>
 					</header>
 
@@ -40,6 +42,7 @@
 								<Button
 									v-if="unreadNotificationsCount.data"
 									variant="outline"
+									data-testid="mob-notifications-mark-all"
 									@click="markAllAsRead.submit"
 									:loading="markAllAsRead.loading"
 								>
@@ -53,6 +56,7 @@
 
 						<div
 							class="flex flex-col bg-white rounded"
+							data-testid="mob-notifications-list"
 							v-if="notifications.data?.length"
 						>
 							<router-link
@@ -63,6 +67,7 @@
 								]"
 								v-for="item in notifications.data"
 								:key="item.name"
+								:data-testid="`mob-notification-item-${item.name}`"
 								:to="getItemRoute(item)"
 								@click="markAsRead(item.name)"
 							>
@@ -70,25 +75,31 @@
 								<div class="flex flex-col gap-0.5 grow ml-3">
 									<div
 										class="text-sm leading-5 font-normal text-gray-800"
-										v-html="item.message"
-									></div>
+										data-testid="mob-notification-message"
+									>
+										{{ formatNotificationMessage(item.message) }}
+									</div>
 									<div class="text-xs font-normal text-gray-500">
 										{{ dayjs(item.creation).fromNow() }}
 									</div>
 								</div>
 							</router-link>
-							
 						</div>
 						<div v-if="notifications.data?.length && notifications.hasNextPage" class="flex">
 							<Button
 								variant="outline"
 								class="ml-auto"
+								data-testid="mob-notifications-load-more"
 								@click="loadMore"
 							>
-								{{ __('Load more') }}
+								{{ __("Load more") }}
 							</Button>
 						</div>
-						<EmptyState v-else-if="!notifications.data" :message="__('You have no notifications')" />
+						<EmptyState
+							v-else-if="!notifications.data"
+							data-testid="mob-notifications-empty"
+							:message="__('You have no notifications')"
+						/>
 					</div>
 				</div>
 			</div>
@@ -142,11 +153,67 @@ function markAsRead(name) {
 	)
 }
 
-function getItemRoute(item) {
-	return {
-		name: `${item.reference_document_type.replace(/\s+/g, "")}DetailView`,
-		params: { id: item.reference_document_name },
+const STOCK_DETAIL_ROUTES = {
+	"Shift Request": "ShiftRequestDetailView",
+	"Leave Application": "LeaveApplicationDetailView",
+	"Attendance Request": "AttendanceRequestDetailView",
+	"Shift Assignment": "ShiftAssignmentDetailView",
+	"Expense Claim": "ExpenseClaimDetailView",
+	"Employee Advance": "EmployeeAdvanceDetailView",
+	"Salary Slip": "SalarySlipDetailView",
+}
+
+function formatNotificationMessage(raw) {
+	if (!raw) return ""
+	const text = String(raw)
+	if (typeof DOMParser !== "undefined") {
+		const parsed = new DOMParser().parseFromString(text, "text/html")
+		parsed.querySelectorAll("script, style, iframe, object, embed").forEach((el) => el.remove())
+		return (parsed.body?.textContent || "").replace(/\s+/g, " ").trim()
 	}
+	return text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
+}
+
+function getItemRoute(item) {
+	const doctype =
+		typeof item?.reference_document_type === "string"
+			? item.reference_document_type.trim()
+			: ""
+	const docname =
+		typeof item?.reference_document_name === "string"
+			? item.reference_document_name.trim()
+			: ""
+	if (!doctype || !docname) {
+		return { name: "Notifications" }
+	}
+	if (doctype === "Inno Attendance Correction" && router.hasRoute("InnoAttendanceCorrectionDetailView")) {
+		return {
+			name: "InnoAttendanceCorrectionDetailView",
+			params: { name: docname },
+		}
+	}
+	if (doctype === "Inno Overtime Request") {
+		if (router.hasRoute("InnoOvertimeRequestDetailView")) {
+			return {
+				name: "InnoOvertimeRequestDetailView",
+				params: { name: docname },
+			}
+		}
+		if (router.hasRoute("RequestDetailView")) {
+			return {
+				name: "RequestDetailView",
+				params: { doctype, name: docname },
+			}
+		}
+	}
+	const routeName = STOCK_DETAIL_ROUTES[doctype]
+	if (routeName && router.hasRoute(routeName)) {
+		return {
+			name: routeName,
+			params: { id: docname },
+		}
+	}
+	return { name: "Notifications" }
 }
 
 onMounted(() => {
