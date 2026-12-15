@@ -8,7 +8,34 @@
 		<div v-else class="text-lg font-medium text-gray-900 mb-3">
 			{{ __("My Requests") }}
 		</div>
-		<RequestList v-if="activeTab == 'My Requests'" :items="myRequests" />
+		<div v-if="activeTab == 'My Requests' && unifiedListMethod" class="flex flex-col gap-2" data-testid="mob-home-unified-requests">
+			<div v-if="loadingUnified" class="bg-white rounded-lg border p-4 text-center text-xs text-gray-500">
+				{{ __("Loading...") }}
+			</div>
+			<div v-else-if="unifiedMyRequests.length === 0" class="bg-white rounded-lg border p-4 text-center text-xs text-gray-500">
+				{{ __("No requests found.") }}
+			</div>
+			<button
+				v-for="item in unifiedMyRequests"
+				:key="`${item.doctype}:${item.name}`"
+				type="button"
+				data-testid="mob-home-request-item"
+				class="w-full bg-white rounded-lg border border-gray-200 p-3 flex items-center justify-between gap-2 text-left hover:border-gray-400 transition"
+				@click="openUnifiedRequest(item)"
+			>
+				<div class="flex flex-col gap-0.5 min-w-0">
+					<span class="text-xs font-semibold text-gray-900 truncate">{{ __(item.doctype) }}</span>
+					<span class="text-xs text-gray-500 truncate">{{ item.summary || item.name }}</span>
+				</div>
+				<Badge
+					variant="subtle"
+					:theme="unifiedStatusTheme(item.status)"
+					:label="__(item.status)"
+					size="sm"
+				/>
+			</button>
+		</div>
+		<RequestList v-else-if="activeTab == 'My Requests'" :items="myRequests" />
 		<RequestList
 			v-else-if="showTeamTab && activeTab == 'Team Requests'"
 			:items="teamRequests"
@@ -32,12 +59,48 @@ import ExpenseClaimItem from "@/components/ExpenseClaimItem.vue"
 import LeaveRequestItem from "@/components/LeaveRequestItem.vue"
 import ShiftRequestItem from "@/components/ShiftRequestItem.vue"
 
+import { useRouter } from "vue-router"
+import { Badge, frappeRequest } from "frappe-ui"
 import { useListUpdate } from "@/composables/realtime"
-import { getExtensions, isModuleHidden } from "@/data/extensions"
+import { getExtensionMethod, getExtensions, isModuleHidden, loadExtensions } from "@/data/extensions"
 
 const __ = inject("$translate")
+const router = useRouter()
 const activeTab = ref("My Requests")
 const socket = inject("$socket")
+
+const unifiedListMethod = computed(() => getExtensionMethod("mobile_requests", "list_method"))
+const unifiedMyRequests = ref([])
+const loadingUnified = ref(false)
+
+function unifiedStatusTheme(status) {
+	if (status === "Approved") return "green"
+	if (status === "Rejected") return "red"
+	if (status === "Cancelled") return "gray"
+	return "orange"
+}
+
+function openUnifiedRequest(item) {
+	router.push({ name: "RequestDetailView", params: { doctype: item.doctype, name: item.name } })
+}
+
+async function loadUnifiedRequests() {
+	const method = unifiedListMethod.value
+	if (!method) return
+	loadingUnified.value = true
+	try {
+		const res = await frappeRequest({
+			url: `/api/method/${method}`,
+			params: { page: 1, page_size: 10 },
+		})
+		const payload = res?.message ?? res ?? {}
+		unifiedMyRequests.value = Array.isArray(payload.items) ? payload.items : []
+	} catch {
+		unifiedMyRequests.value = []
+	} finally {
+		loadingUnified.value = false
+	}
+}
 
 const showTeamTab = computed(() => getExtensions()?.can_view_team_requests !== false)
 const TAB_BUTTONS = ["My Requests", "Team Requests"] // __("My Requests"), __("Team Requests")
@@ -88,10 +151,20 @@ function getSortedRequests(list) {
 		.splice(0, 10)
 }
 
-onMounted(() => {
-	useListUpdate(socket, "Leave Application", () => teamLeaves.reload())
+onMounted(async () => {
+	await loadExtensions()
+	if (unifiedListMethod.value) {
+		loadUnifiedRequests()
+	}
+	useListUpdate(socket, "Leave Application", () => {
+		teamLeaves.reload()
+		if (unifiedListMethod.value) loadUnifiedRequests()
+	})
 	useListUpdate(socket, "Expense Claim", () => teamClaims.reload())
-	useListUpdate(socket, "Shift Request", () => teamShiftRequests.reload())
+	useListUpdate(socket, "Shift Request", () => {
+		teamShiftRequests.reload()
+		if (unifiedListMethod.value) loadUnifiedRequests()
+	})
 	if (!isModuleHidden("AttendanceRequests")) {
 		useListUpdate(socket, "Attendance Request", () => teamAttendanceRequests.reload())
 	}

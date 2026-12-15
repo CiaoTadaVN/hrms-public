@@ -125,8 +125,21 @@
 						@click="openShiftSheet(shift)"
 					>
 						<div class="flex flex-col gap-1 min-w-0">
-							<span class="text-sm font-bold text-gray-900 truncate">{{ shift.shift_type }}</span>
+							<div class="flex items-center gap-2 min-w-0">
+								<span class="text-sm font-bold text-gray-900 truncate">{{ shift.shift_type }}</span>
+								<span
+									v-if="shiftPunchInfo(shift).statusLabel"
+									data-testid="mob-schedule-shift-status"
+									class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold shrink-0"
+									:class="shiftPunchInfo(shift).isComplete ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'"
+								>
+									{{ shiftPunchInfo(shift).statusLabel }}
+								</span>
+							</div>
 							<span class="text-xs text-gray-500 font-mono">{{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}</span>
+							<span v-if="shiftPunchInfo(shift).showPunches" data-testid="mob-schedule-shift-punches" class="text-[11px] text-gray-600 font-mono">
+								{{ __("In") }}: {{ shiftPunchInfo(shift).inTime || "--:--" }} &middot; {{ __("Out") }}: {{ shiftPunchInfo(shift).outTime || "--:--" }}
+							</span>
 						</div>
 						<div class="flex items-center gap-1.5 text-xs font-semibold text-gray-600 shrink-0">
 							<span>{{ __("Request") }}</span>
@@ -163,6 +176,77 @@ const shifts = ref([])
 const calendarEvents = ref({})
 const publicHolidayDates = ref(new Set())
 const yesterdayMissingCheckout = ref(false)
+const selectedDayCheckins = ref([])
+let dayCheckinReqId = 0
+
+function normalizeHm(t) {
+	const parts = String(t || "").split(":")
+	if (parts.length < 2) return null
+	return `${parts[0].padStart(2, "0")}:${parts[1].padStart(2, "0")}`
+}
+
+function shiftPunchInfo(shift) {
+	const isFuture = selectedDate.value > todayStr
+	if (isFuture) {
+		return { showPunches: false, inTime: "", outTime: "", isComplete: false, statusLabel: "" }
+	}
+	const startHm = normalizeHm(shift?.start_time)
+	const endHm = normalizeHm(shift?.end_time)
+	if (!startHm || !endHm) {
+		return { showPunches: false, inTime: "", outTime: "", isComplete: false, statusLabel: "" }
+	}
+	const startDt = dayjs(`${selectedDate.value} ${startHm}`)
+	let endDt = dayjs(`${selectedDate.value} ${endHm}`)
+	if (!endDt.isAfter(startDt)) {
+		endDt = endDt.add(1, "day")
+	}
+	const winStart = startDt.subtract(3, "hour")
+	const winEnd = endDt.add(4, "hour")
+	const matched = selectedDayCheckins.value.filter((row) => {
+		if (row.shift && shift.shift_type && row.shift !== shift.shift_type) return false
+		const t = dayjs(row.time)
+		return t.isValid() && !t.isBefore(winStart) && !t.isAfter(winEnd)
+	})
+	const inRow = matched.find((r) => r.log_type === "IN")
+	const outRow = [...matched].reverse().find((r) => r.log_type === "OUT")
+	const inTime = inRow ? dayjs(inRow.time).format("HH:mm") : ""
+	const outTime = outRow ? dayjs(outRow.time).format("HH:mm") : ""
+	const isComplete = Boolean(inRow && outRow)
+	const shiftEnded = selectedDate.value < todayStr || dayjs().isAfter(endDt)
+	const statusLabel = isComplete
+		? __("Complete")
+		: shiftEnded || inRow || outRow
+			? __("Needs review")
+			: ""
+	return {
+		showPunches: Boolean(inRow || outRow || shiftEnded),
+		inTime,
+		outTime,
+		isComplete,
+		statusLabel,
+	}
+}
+
+async function loadSelectedDayCheckins() {
+	const historyMethod = getExtensionMethod("mobile_attendance", "checkin_history_method")
+	if (!historyMethod || !selectedDate.value || selectedDate.value > todayStr) {
+		selectedDayCheckins.value = []
+		return
+	}
+	const reqId = ++dayCheckinReqId
+	const nextDate = dayjs(selectedDate.value).add(1, "day").format("YYYY-MM-DD")
+	try {
+		const res = await frappeRequest({
+			url: `/api/method/${historyMethod}`,
+			params: { from_date: selectedDate.value, to_date: nextDate, page: 1, page_size: 60 },
+		})
+		if (reqId !== dayCheckinReqId) return
+		const rows = (res?.message ?? res ?? {}).rows || []
+		selectedDayCheckins.value = [...rows].sort((a, b) => (String(a.time || "") > String(b.time || "") ? 1 : -1))
+	} catch {
+		if (reqId === dayCheckinReqId) selectedDayCheckins.value = []
+	}
+}
 const loading = ref(false)
 const loadError = ref("")
 const sheetOpen = ref(false)
@@ -297,6 +381,7 @@ async function loadAll() {
 			frappeRequest({ url: "/api/method/hrms.api.get_holidays_for_employee", params: { employee: employee.data.name } }),
 			loadCalendarEvents(),
 			checkYesterdayMissingCheckout(),
+			loadSelectedDayCheckins(),
 		])
 		shifts.value = shiftsRes?.message ?? shiftsRes ?? []
 		publicHolidayDates.value = new Set((holidaysRes?.message ?? holidaysRes ?? []).map((h) => h.holiday_date))
@@ -309,6 +394,7 @@ async function loadAll() {
 
 let hasMounted = false
 watch(currentMonth, () => loadCalendarEvents().catch(() => {}))
+watch(selectedDate, () => loadSelectedDayCheckins().catch(() => {}))
 onMounted(async () => {
 	await loadExtensions()
 	await loadAll()

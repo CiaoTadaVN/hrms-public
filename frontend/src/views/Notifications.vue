@@ -174,6 +174,13 @@ function formatNotificationMessage(raw) {
 	return text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim()
 }
 
+const UNIFIED_REQUEST_DOCTYPES = new Set([
+	"Shift Request",
+	"Leave Application",
+	"Inno Attendance Correction",
+	"Inno Overtime Request",
+])
+
 function getItemRoute(item) {
 	const doctype =
 		typeof item?.reference_document_type === "string"
@@ -186,24 +193,22 @@ function getItemRoute(item) {
 	if (!doctype || !docname) {
 		return { name: "Notifications" }
 	}
+	if (UNIFIED_REQUEST_DOCTYPES.has(doctype) && router.hasRoute("RequestDetailView")) {
+		return {
+			name: "RequestDetailView",
+			params: { doctype, name: docname },
+		}
+	}
 	if (doctype === "Inno Attendance Correction" && router.hasRoute("InnoAttendanceCorrectionDetailView")) {
 		return {
 			name: "InnoAttendanceCorrectionDetailView",
 			params: { name: docname },
 		}
 	}
-	if (doctype === "Inno Overtime Request") {
-		if (router.hasRoute("InnoOvertimeRequestDetailView")) {
-			return {
-				name: "InnoOvertimeRequestDetailView",
-				params: { name: docname },
-			}
-		}
-		if (router.hasRoute("RequestDetailView")) {
-			return {
-				name: "RequestDetailView",
-				params: { doctype, name: docname },
-			}
+	if (doctype === "Inno Overtime Request" && router.hasRoute("InnoOvertimeRequestDetailView")) {
+		return {
+			name: "InnoOvertimeRequestDetailView",
+			params: { name: docname },
 		}
 	}
 	const routeName = STOCK_DETAIL_ROUTES[doctype]

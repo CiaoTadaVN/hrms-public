@@ -45,6 +45,24 @@
 						</div>
 					</div>
 
+					<div v-if="createdCheckinRows.length > 0 || doc.approval_status === 'Approved'" class="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-2.5" data-testid="mob-correction-created-checkins">
+						<div class="text-xs font-bold uppercase tracking-wide text-gray-500">{{ __("Recorded Check-ins") }}</div>
+						<div v-if="createdCheckinRows.length > 0" class="flex flex-col gap-1.5">
+							<div
+								v-for="ci in createdCheckinRows"
+								:key="ci.name"
+								class="flex items-center justify-between gap-2 rounded-lg bg-green-50 border border-green-200 px-2.5 py-2 text-xs"
+							>
+								<div class="flex items-center gap-2 min-w-0">
+									<Badge v-if="ci.log_type" variant="subtle" :theme="ci.log_type === 'IN' ? 'green' : 'blue'" :label="ci.log_type === 'IN' ? __('In') : __('Out')" size="sm" />
+									<span v-if="ci.time" class="font-mono font-semibold text-gray-900">{{ formatDateTime(ci.time) }}</span>
+								</div>
+								<span class="font-mono text-[11px] text-gray-500 truncate">{{ ci.name }}</span>
+							</div>
+						</div>
+						<p v-else class="text-xs text-gray-500">{{ __("No linked check-in records found.") }}</p>
+					</div>
+
 					<div class="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-3">
 						<div class="text-xs font-bold uppercase tracking-wide text-gray-500">{{ __("Check-in Comparison") }}</div>
 						<div class="grid grid-cols-2 gap-2.5 text-xs">
@@ -68,6 +86,24 @@
 								<div class="font-mono font-semibold text-blue-950 mt-1">{{ formatDateTime(doc.corrected_out_time) }}</div>
 							</div>
 						</div>
+					</div>
+
+					<div v-if="createdCheckinRows.length > 0 || doc.approval_status === 'Approved'" class="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-2.5" data-testid="mob-correction-created-checkins">
+						<div class="text-xs font-bold uppercase tracking-wide text-gray-500">{{ __("Recorded Check-ins") }}</div>
+						<div v-if="createdCheckinRows.length > 0" class="flex flex-col gap-1.5">
+							<div
+								v-for="ci in createdCheckinRows"
+								:key="ci.name"
+								class="flex items-center justify-between gap-2 rounded-lg bg-green-50 border border-green-200 px-2.5 py-2 text-xs"
+							>
+								<div class="flex items-center gap-2 min-w-0">
+									<Badge v-if="ci.log_type" variant="subtle" :theme="ci.log_type === 'IN' ? 'green' : 'blue'" :label="ci.log_type === 'IN' ? __('In') : __('Out')" size="sm" />
+									<span v-if="ci.time" class="font-mono font-semibold text-gray-900">{{ formatDateTime(ci.time) }}</span>
+								</div>
+								<span class="font-mono text-[11px] text-gray-500 truncate">{{ ci.name }}</span>
+							</div>
+						</div>
+						<p v-else class="text-xs text-gray-500">{{ __("No linked check-in records found.") }}</p>
 					</div>
 
 					<div class="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-3">
@@ -180,6 +216,18 @@ const metaRows = computed(() => {
 	].filter(Boolean)
 })
 
+const createdCheckinDetails = ref([])
+const createdCheckinRows = computed(() => {
+	if (createdCheckinDetails.value.length > 0) return createdCheckinDetails.value
+	const raw = String(doc.value?.created_checkins || "")
+	return raw
+		.replace(/\n/g, ",")
+		.split(",")
+		.map((s) => s.trim())
+		.filter(Boolean)
+		.map((name) => ({ name, log_type: "", time: "" }))
+})
+
 const formatDateTime = (val) => (val ? dayjs(val).format("DD/MM HH:mm:ss") : "-")
 const goBack = () => (window.history.length > 1 ? router.back() : router.push({ name: "Home" }))
 
@@ -204,6 +252,23 @@ async function loadDoc() {
 			loadError.value = __("Attendance Correction not found.")
 		} else {
 			doc.value = loaded
+			createdCheckinDetails.value = []
+			const detailMethod = getExtensionMethod("mobile_requests", "detail_method")
+			if (detailMethod && loaded.created_checkins) {
+				try {
+					const detailRes = await frappeRequest({
+						url: `/api/method/${detailMethod}`,
+						params: { doctype: "Inno Attendance Correction", name: targetName },
+					})
+					if (reqId === loadReqId) {
+						const payload = detailRes?.message ?? detailRes ?? {}
+						const rows = payload?.details?.created_checkins
+						if (Array.isArray(rows)) createdCheckinDetails.value = rows
+					}
+				} catch {
+					// fallback to parsed IDs from doc.created_checkins
+				}
+			}
 		}
 	} catch (err) {
 		if (reqId !== loadReqId) return

@@ -78,11 +78,30 @@
 						:placeholder="__('Search colleague...')"
 						class="min-h-[40px] rounded-lg border border-gray-300 px-3 text-sm bg-white"
 					/>
+					<label class="flex items-center gap-2 text-xs text-gray-700 py-0.5 cursor-pointer">
+						<input
+							v-model="includeOtherBranches"
+							type="checkbox"
+							data-testid="mob-shift-sheet-include-other-branches"
+							class="rounded border-gray-300"
+						/>
+						<span>{{ __("Include other branches") }}</span>
+					</label>
 					<select v-model="targetEmployee" data-testid="mob-shift-sheet-target-employee" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
 						<option value="">{{ __("Select employee...") }}</option>
-						<option v-for="emp in filteredColleagues" :key="emp.name" :value="emp.name">{{ emp.employee_name || emp.name }}</option>
+						<option v-for="emp in filteredColleagues" :key="emp.name" :value="emp.name">
+							{{ includeOtherBranches && emp.branch ? `${emp.employee_name || emp.name} (${emp.branch})` : emp.employee_name || emp.name }}
+						</option>
 					</select>
 				</label>
+
+				<p
+					v-if="isCrossBranchSwap"
+					data-testid="mob-shift-sheet-cross-branch-notice"
+					class="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2"
+				>
+					{{ __("Cross-branch shift swap requires approval from both branch managers (2 steps).") }}
+				</p>
 
 				<div class="grid grid-cols-2 gap-2">
 					<label class="flex flex-col gap-1">
@@ -187,6 +206,7 @@ const leaveApprovers = ref([])
 const shiftApprovers = ref([])
 const colleagueOptions = ref([])
 const colleagueSearch = ref("")
+const includeOtherBranches = ref(false)
 const freeColleagues = ref([])
 const targetShifts = ref([])
 const loadingColleagues = ref(false)
@@ -222,6 +242,15 @@ const MODE_TABS = computed(() => [
 const activeApprovers = computed(() => (mode.value === "leave" ? leaveApprovers.value : shiftApprovers.value))
 const availableChangeShiftTypes = computed(() => shiftTypeOptions.value.filter((st) => st.name !== props.shift?.shift_type))
 const hasDuplicatePending = computed(() => (mode.value === "leave" ? pendingLeaveExists.value : pendingShiftExists.value))
+const isCrossBranchSwap = computed(() => {
+	if (mode.value !== "swap" || !targetEmployee.value) return false
+	const ownBranch = props.shift?.custom_work_branch || employee.data?.branch || ""
+	if (!ownBranch) return false
+	const selectedCol = colleagueOptions.value.find((e) => e.name === targetEmployee.value)
+	const selectedSa = targetShifts.value.find((sa) => sa.name === targetAssignment.value)
+	const otherBranch = selectedSa?.custom_work_branch || selectedCol?.branch || ""
+	return Boolean(otherBranch && otherBranch !== ownBranch)
+})
 
 const summaryLine = computed(() => {
 	const d = props.date ? dayjs(props.date).format("DD/MM/YYYY") : ""
@@ -255,6 +284,7 @@ function resetForm() {
 	makeupShiftType.value = ""
 	targetEmployee.value = ""
 	colleagueSearch.value = ""
+	includeOtherBranches.value = false
 	targetDate.value = props.date || ""
 	targetAssignment.value = ""
 	newShiftType.value = ""
@@ -280,7 +310,14 @@ async function loadInitialData() {
 		frappeRequest({ url: "/api/method/hrms.api.get_shift_request_approvers", params: { employee: empName } }),
 		frappeRequest({ url: "/api/method/frappe.client.get_list", params: { doctype: "Shift Type", fields: JSON.stringify(["name"]), limit_page_length: 100 } }),
 		swapColleaguesMethod
-			? frappeRequest({ url: `/api/method/${swapColleaguesMethod}`, params: workBranch ? { branch: workBranch } : {} })
+			? frappeRequest({
+					url: `/api/method/${swapColleaguesMethod}`,
+					params: includeOtherBranches.value
+						? { include_other_branches: 1 }
+						: workBranch
+							? { branch: workBranch }
+							: {},
+			  })
 			: frappeRequest({ url: "/api/method/hrms.api.get_all_employees" }),
 		checkDuplicates(empName, targetDateStr),
 	])
@@ -300,7 +337,7 @@ async function loadInitialData() {
 					(e) =>
 						e.status === "Active" &&
 						e.name !== empName &&
-						(!workBranch || !e.branch || e.branch === workBranch)
+						(includeOtherBranches.value || !workBranch || !e.branch || e.branch === workBranch)
 				)
 	}
 	if (!approver.value || !activeApprovers.value.some((a) => a.name === approver.value)) {
@@ -398,6 +435,14 @@ watch(mode, (val) => {
 })
 watch([targetEmployee, targetDate], () => {
 	if (mode.value === "swap") loadTargetShifts()
+})
+watch(includeOtherBranches, () => {
+	if (props.modelValue && mode.value === "swap") {
+		targetEmployee.value = ""
+		targetAssignment.value = ""
+		targetShifts.value = []
+		loadInitialData()
+	}
 })
 
 function buildPayload() {

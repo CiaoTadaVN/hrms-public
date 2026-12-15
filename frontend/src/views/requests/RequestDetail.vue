@@ -69,6 +69,24 @@
 							</div>
 						</div>
 
+						<div v-if="effectiveDoctype === 'Inno Attendance Correction' && (createdCheckins.length > 0 || normalizedStatus === 'Approved')" class="pt-2 border-t flex flex-col gap-2 text-sm" data-testid="mob-request-detail-created-checkins">
+							<span class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ __("Recorded Check-ins") }}</span>
+							<div v-if="createdCheckins.length > 0" class="flex flex-col gap-1.5">
+								<div
+									v-for="ci in createdCheckins"
+									:key="ci.name"
+									class="flex items-center justify-between gap-2 rounded-lg bg-green-50 border border-green-200 px-2.5 py-2 text-xs"
+								>
+									<div class="flex items-center gap-2 min-w-0">
+										<Badge variant="subtle" :theme="ci.log_type === 'IN' ? 'green' : 'blue'" :label="ci.log_type === 'IN' ? __('In') : __('Out')" size="sm" />
+										<span class="font-mono font-semibold text-gray-900">{{ formatDateTime(ci.time) }}</span>
+									</div>
+									<span class="font-mono text-[11px] text-gray-500 truncate">{{ ci.name }}</span>
+								</div>
+							</div>
+							<p v-else class="text-xs text-gray-500">{{ __("No linked check-in records found.") }}</p>
+						</div>
+
 						<div class="pt-2 border-t flex flex-col gap-2 text-sm">
 							<div class="flex flex-row items-start justify-between gap-3" data-testid="mob-request-detail-approver">
 								<span class="text-gray-500 shrink-0">{{ __("Approver") }}</span>
@@ -216,6 +234,11 @@ function statusTheme(status) {
 	if (status === "Cancelled") return "gray"
 	return "orange"
 }
+
+const createdCheckins = computed(() => {
+	const list = doc.value?.created_checkins
+	return Array.isArray(list) ? list : []
+})
 
 const detailRows = computed(() => {
 	const d = doc.value
