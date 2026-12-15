@@ -265,18 +265,57 @@ const groupedDays = computed(() => {
 		}
 		byDate.get(dateKey).push(row)
 	}
-	return Array.from(byDate.entries())
+	const sortedEntries = Array.from(byDate.entries())
 		.sort((a, b) => (a[0] < b[0] ? 1 : -1))
-		.map(([date, items]) => {
-			const sorted = [...items].sort((a, b) => (a.time > b.time ? 1 : -1))
-			const inCount = sorted.filter((r) => r.log_type === "IN").length
-			const outCount = sorted.filter((r) => r.log_type === "OUT").length
-			return {
-				date,
-				items: sorted,
-				hasMissingPunch: inCount !== outCount || inCount === 0 || outCount === 0,
-			}
-		})
+		.map(([date, items]) => [date, [...items].sort((a, b) => (a.time > b.time ? 1 : -1))])
+
+	// Pair overnight cross-midnight punches (last IN of day D matched with first OUT of day D+1)
+	const dayMap = new Map(sortedEntries)
+	const oldestDate = sortedEntries.length ? sortedEntries[sortedEntries.length - 1][0] : null
+
+	return sortedEntries.map(([date, sorted]) => {
+		const nextDate = dayjs(date).add(1, "day").format("YYYY-MM-DD")
+		const prevDate = dayjs(date).subtract(1, "day").format("YYYY-MM-DD")
+		const nextItems = dayMap.get(nextDate) || []
+		const prevItems = dayMap.get(prevDate) || []
+
+		let effective = [...sorted]
+		// If the day starts with an OUT that closes an overnight IN from the previous day, exclude it from this day's balance
+		if (
+			effective.length &&
+			effective[0].log_type === "OUT" &&
+			prevItems.length &&
+			prevItems[prevItems.length - 1].log_type === "IN"
+		) {
+			effective = effective.slice(1)
+		}
+		// If the day ends with an IN that is closed by the first OUT on the next day, treat that IN as paired
+		let overnightClosed = false
+		if (
+			effective.length &&
+			effective[effective.length - 1].log_type === "IN" &&
+			nextItems.length &&
+			nextItems[0].log_type === "OUT"
+		) {
+			overnightClosed = true
+			effective = effective.slice(0, -1)
+		}
+
+		const inCount = effective.filter((r) => r.log_type === "IN").length
+		const outCount = effective.filter((r) => r.log_type === "OUT").length
+		const isPaginationBoundary = hasMore.value && date === oldestDate
+		const hasMissingPunch = isPaginationBoundary
+			? false
+			: effective.length === 0
+				? !overnightClosed && !(sorted[0]?.log_type === "OUT" && prevItems[prevItems.length - 1]?.log_type === "IN")
+				: inCount !== outCount || inCount === 0 || outCount === 0
+
+		return {
+			date,
+			items: sorted,
+			hasMissingPunch,
+		}
+	})
 })
 
 function formatDayHeader(dateStr) {
@@ -310,6 +349,8 @@ function applyDateRange() {
 	fetchHistory(1, false)
 }
 
+let historyReqId = 0
+
 async function fetchHistory(targetPage = 1, append = false) {
 	if (!historyMethod.value) {
 		loadError.value = __("Attendance history service is not configured.")
@@ -320,6 +361,7 @@ async function fetchHistory(targetPage = 1, append = false) {
 		return
 	}
 
+	const reqId = ++historyReqId
 	loading.value = true
 	loadError.value = ""
 	try {
@@ -332,16 +374,20 @@ async function fetchHistory(targetPage = 1, append = false) {
 				page_size: 30,
 			},
 		})
+		if (reqId !== historyReqId) return
 		const payload = res?.message ?? res ?? {}
 		const incoming = Array.isArray(payload.rows) ? payload.rows : []
 		rows.value = append ? [...rows.value, ...incoming] : incoming
 		page.value = payload.page || targetPage
 		hasMore.value = Boolean(payload.has_more)
 	} catch (err) {
+		if (reqId !== historyReqId) return
 		if (!append) rows.value = []
 		loadError.value = err?.messages?.[0] || err?.message || __("Request failed.")
 	} finally {
-		loading.value = false
+		if (reqId === historyReqId) {
+			loading.value = false
+		}
 	}
 }
 

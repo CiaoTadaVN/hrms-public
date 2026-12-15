@@ -133,7 +133,7 @@
 </template>
 
 <script setup>
-import { computed, inject, onMounted, ref } from "vue"
+import { computed, inject, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { IonContent, IonHeader, IonPage } from "@ionic/vue"
 import { Badge, Dialog, FeatherIcon, frappeRequest, LoadingIndicator, toast } from "frappe-ui"
@@ -183,19 +183,36 @@ const metaRows = computed(() => {
 const formatDateTime = (val) => (val ? dayjs(val).format("DD/MM HH:mm:ss") : "-")
 const goBack = () => (window.history.length > 1 ? router.back() : router.push({ name: "Home" }))
 
+let loadReqId = 0
+
 async function loadDoc() {
-	if (!docName.value) return (loadError.value = __("Attendance Correction not found."))
+	const targetName = docName.value
+	if (!targetName) {
+		doc.value = null
+		loadError.value = __("Attendance Correction not found.")
+		return
+	}
+	const reqId = ++loadReqId
 	loading.value = true
 	loadError.value = ""
 	try {
-		const res = await frappeRequest({ url: "/api/method/frappe.desk.form.load.getdoc", params: { doctype: "Inno Attendance Correction", name: docName.value } })
+		const res = await frappeRequest({ url: "/api/method/frappe.desk.form.load.getdoc", params: { doctype: "Inno Attendance Correction", name: targetName } })
+		if (reqId !== loadReqId) return
 		const loaded = res?.docs?.[0] || res?.message?.[0] || null
-		if (!loaded) loadError.value = __("Attendance Correction not found.")
-		else doc.value = loaded
+		if (!loaded) {
+			doc.value = null
+			loadError.value = __("Attendance Correction not found.")
+		} else {
+			doc.value = loaded
+		}
 	} catch (err) {
+		if (reqId !== loadReqId) return
+		doc.value = null
 		loadError.value = err?.messages?.[0] || err?.message || __("Request failed.")
 	} finally {
-		loading.value = false
+		if (reqId === loadReqId) {
+			loading.value = false
+		}
 	}
 }
 
@@ -235,6 +252,13 @@ async function handleCancel() {
 		showCancelDialog.value = false
 	}
 }
+
+watch(docName, (nextName, prevName) => {
+	if (nextName && nextName !== prevName) {
+		doc.value = null
+		loadDoc()
+	}
+})
 
 onMounted(async () => {
 	await loadExtensions()

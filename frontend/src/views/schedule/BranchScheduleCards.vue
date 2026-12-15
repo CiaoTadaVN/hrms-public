@@ -213,21 +213,27 @@ function shiftDay(delta) {
 	fetchSchedule()
 }
 
+let scheduleReqId = 0
+
 async function fetchSchedule() {
 	if (!branchScheduleMethod.value) {
 		loadError.value = __("Branch schedule service is not configured.")
 		return
 	}
+	const reqId = ++scheduleReqId
+	const requestedBranch = selectedBranch.value || employee.data?.branch || undefined
+	const requestedDate = selectedDate.value
 	loading.value = true
 	loadError.value = ""
 	try {
 		const res = await frappeRequest({
 			url: `/api/method/${branchScheduleMethod.value}`,
 			params: {
-				branch: selectedBranch.value || employee.data?.branch || undefined,
-				date: selectedDate.value,
+				branch: requestedBranch,
+				date: requestedDate,
 			},
 		})
+		if (reqId !== scheduleReqId) return
 		scheduleData.value = res?.message ?? res ?? null
 		if (scheduleData.value?.branch) {
 			selectedBranch.value = scheduleData.value.branch
@@ -239,10 +245,13 @@ async function fetchSchedule() {
 			branches.value = [scheduleData.value.branch]
 		}
 	} catch (err) {
+		if (reqId !== scheduleReqId) return
 		scheduleData.value = null
 		loadError.value = err?.messages?.[0] || err?.message || __("Request failed.")
 	} finally {
-		loading.value = false
+		if (reqId === scheduleReqId) {
+			loading.value = false
+		}
 	}
 }
 

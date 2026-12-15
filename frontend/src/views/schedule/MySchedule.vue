@@ -244,11 +244,44 @@ async function checkYesterdayMissingCheckout() {
 	const historyMethod = getExtensionMethod("mobile_attendance", "checkin_history_method")
 	if (!historyMethod) return
 	try {
-		const res = await frappeRequest({ url: `/api/method/${historyMethod}`, params: { from_date: yesterdayDate, to_date: yesterdayDate, page: 1, page_size: 30 } })
-		const rows = (res?.message ?? res ?? {}).rows || []
-		const inCount = rows.filter((r) => r.log_type === "IN").length
-		const outCount = rows.filter((r) => r.log_type === "OUT").length
-		yesterdayMissingCheckout.value = inCount > 0 && inCount > outCount
+		const res = await frappeRequest({
+			url: `/api/method/${historyMethod}`,
+			params: { from_date: yesterdayDate, to_date: todayStr, page: 1, page_size: 60 },
+		})
+		const rows = [...((res?.message ?? res ?? {}).rows || [])].sort((a, b) =>
+			String(a.time || "") > String(b.time || "") ? 1 : -1
+		)
+		let openYesterdayIn = false
+		let hasMissing = false
+		for (const row of rows) {
+			const rowDate = dayjs(row.time).format("YYYY-MM-DD")
+			if (rowDate === yesterdayDate) {
+				if (row.log_type === "IN") {
+					if (openYesterdayIn) hasMissing = true
+					openYesterdayIn = true
+				} else if (row.log_type === "OUT") {
+					openYesterdayIn = false
+				}
+			} else if (rowDate === todayStr && openYesterdayIn) {
+				if (row.log_type === "OUT") {
+					// Overnight shift checked out on today before the next check-in.
+					openYesterdayIn = false
+				} else if (row.log_type === "IN") {
+					hasMissing = true
+					openYesterdayIn = false
+				}
+			}
+		}
+		if (openYesterdayIn) {
+			// If an overnight shift from yesterday is still within its shift_actual_end, don't flag yet.
+			const lastYestIn = [...rows]
+				.reverse()
+				.find((r) => dayjs(r.time).format("YYYY-MM-DD") === yesterdayDate && r.log_type === "IN")
+			const stillActiveShift =
+				lastYestIn?.shift_actual_end && dayjs().isBefore(dayjs(lastYestIn.shift_actual_end))
+			if (!stillActiveShift) hasMissing = true
+		}
+		yesterdayMissingCheckout.value = hasMissing
 	} catch {
 		yesterdayMissingCheckout.value = false
 	}

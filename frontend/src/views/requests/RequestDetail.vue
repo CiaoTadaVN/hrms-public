@@ -290,14 +290,22 @@ const detailRows = computed(() => {
 	return rows
 })
 
+let detailReqId = 0
+
 async function fetchDetail() {
-	if (!effectiveDoctype.value || !effectiveName.value) {
+	const targetDoctype = effectiveDoctype.value
+	const targetName = effectiveName.value
+	if (!targetDoctype || !targetName) {
+		doc.value = null
 		errorMessage.value = __("Request not found.")
 		return
 	}
+	const reqId = ++detailReqId
 	await loadExtensions()
+	if (reqId !== detailReqId) return
 	const method = getExtensionMethod("mobile_requests", "detail_method")
 	if (!method) {
+		doc.value = null
 		errorMessage.value = __("This feature is not enabled on this server.")
 		return
 	}
@@ -307,12 +315,15 @@ async function fetchDetail() {
 	try {
 		const res = await frappeRequest({
 			url: `/api/method/${method}`,
-			params: { doctype: effectiveDoctype.value, name: effectiveName.value },
+			params: { doctype: targetDoctype, name: targetName },
 		})
+		if (reqId !== detailReqId) return
 		const raw = res?.message || res || {}
 		const base = raw.doc || raw.request || raw.data || raw
 		doc.value = base && typeof base === "object" ? { ...(base.details || {}), ...base } : base
 	} catch (err) {
+		if (reqId !== detailReqId) return
+		doc.value = null
 		if (isPermissionError(err)) {
 			permissionDenied.value = true
 			errorMessage.value = __("This request belongs to another employee. Open it in Desk to review or approve.")
@@ -320,7 +331,9 @@ async function fetchDetail() {
 			errorMessage.value = extractError(err, __("Could not load request details."))
 		}
 	} finally {
-		loading.value = false
+		if (reqId === detailReqId) {
+			loading.value = false
+		}
 	}
 }
 
@@ -350,6 +363,14 @@ async function confirmCancel() {
 		cancelling.value = false
 	}
 }
+
+watch([effectiveDoctype, effectiveName], ([nextDt, nextName], [prevDt, prevName]) => {
+	if ((nextDt !== prevDt || nextName !== prevName) && nextDt && nextName) {
+		doc.value = null
+		cancelError.value = ""
+		fetchDetail()
+	}
+})
 
 onMounted(fetchDetail)
 watch(() => [props.doctype, props.name, route.params.doctype, route.params.name], fetchDetail)

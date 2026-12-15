@@ -249,16 +249,24 @@ function resetSuggestedRange() {
 	toLocal.value = toLocalInput(s.suggested_to_time || s.to_time)
 }
 
+let suggestionReqId = 0
+
 async function fetchSuggestion() {
-	if (!employee.data?.name || !form.overtime_date) {
+	const empName = employee.data?.name
+	const targetDate = form.overtime_date
+	const targetShift = form.shift || ""
+	if (!empName || !targetDate) {
+		suggestionReqId += 1
 		suggestion.value = null
 		return
 	}
-	const key = `${employee.data.name}|${form.overtime_date}|${form.shift || ""}`
+	const key = `${empName}|${targetDate}|${targetShift}`
 	if (key === lastFetchKey.value && suggestion.value) {
 		return
 	}
+	const reqId = ++suggestionReqId
 	await loadExtensions()
+	if (reqId !== suggestionReqId) return
 	const method = getExtensionMethod("overtime", "suggestion_method")
 	if (!method) {
 		suggestionError.value = __("This feature is not enabled on this server.")
@@ -267,27 +275,31 @@ async function fetchSuggestion() {
 	suggestionLoading.value = true
 	suggestionError.value = ""
 	try {
-		const params = { employee: employee.data.name, overtime_date: form.overtime_date }
-		if (form.shift) params.shift = form.shift
+		const params = { employee: empName, overtime_date: targetDate }
+		if (targetShift) params.shift = targetShift
 		const res = await frappeRequest({
 			url: `/api/method/${method}`,
 			params,
 		})
+		if (reqId !== suggestionReqId) return
 		const next = res?.message || res || {}
 		suggestion.value = next
-		if (!form.shift && next.shift) {
-			lastFetchKey.value = `${employee.data.name}|${form.overtime_date}|${next.shift}`
+		if (!targetShift && next.shift) {
+			lastFetchKey.value = `${empName}|${targetDate}|${next.shift}`
 			form.shift = next.shift
 		} else {
 			lastFetchKey.value = key
 		}
 		resetSuggestedRange()
 	} catch (err) {
+		if (reqId !== suggestionReqId) return
 		lastFetchKey.value = ""
 		suggestion.value = null
 		suggestionError.value = extractError(err, __("Could not load overtime suggestion."))
 	} finally {
-		suggestionLoading.value = false
+		if (reqId === suggestionReqId) {
+			suggestionLoading.value = false
+		}
 	}
 }
 

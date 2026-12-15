@@ -136,7 +136,14 @@ const activeShift = ref(null)
 const sheetDate = ref(selectedDate.value)
 const autoOpened = ref(false)
 
-const formatTime = (t) => (t ? String(t).slice(0, 5) : "")
+const formatTime = (t) => {
+	if (!t) return ""
+	const parts = String(t).split(":")
+	if (parts.length >= 2) {
+		return `${parts[0].padStart(2, "0")}:${parts[1].padStart(2, "0")}`
+	}
+	return String(t).slice(0, 5)
+}
 const goBack = () => (window.history.length > 1 ? router.back() : router.push({ name: "RequestsHubView" }))
 
 function openShiftSheet(sa, dateStr) {

@@ -240,9 +240,13 @@ function toggleOutOvernight() {
 	correctedOutLocal.value = `${nextDate}T${timePart}`
 }
 
+let contextReqId = 0
+
 async function loadContext() {
 	if (!contextMethod.value) return (contextError.value = __("Attendance correction service is not configured."))
 	if (!attendanceDate.value) return
+	const reqId = ++contextReqId
+	const targetDate = attendanceDate.value
 	loadingContext.value = true
 	contextError.value = ""
 	submitError.value = ""
@@ -250,11 +254,12 @@ async function loadContext() {
 		const res = await frappeRequest({
 			url: `/api/method/${contextMethod.value}`,
 			params: {
-				attendance_date: attendanceDate.value,
+				attendance_date: targetDate,
 				shift_assignment: selectedShiftAssignment.value || undefined,
 				work_branch: selectedWorkBranch.value || undefined,
 			},
 		})
+		if (reqId !== contextReqId) return
 		const data = res?.message ?? res ?? null
 		context.value = data
 		if (data?.work_branch) selectedWorkBranch.value = data.work_branch
@@ -263,13 +268,13 @@ async function loadContext() {
 			(data?.available_shifts || []).find((sa) => sa.name === (selectedShiftAssignment.value || data?.shift_assignment)) ||
 			data?.available_shifts?.[0]
 		if (activeShift?.start_time && !data?.existing_in_time) {
-			correctedInLocal.value = `${attendanceDate.value}T${activeShift.start_time}`
+			correctedInLocal.value = `${targetDate}T${activeShift.start_time}`
 		}
 		if (activeShift?.end_time && !data?.existing_out_time) {
 			const endDate =
 				activeShift.start_time && activeShift.end_time < activeShift.start_time
-					? dayjs(attendanceDate.value).add(1, "day").format("YYYY-MM-DD")
-					: attendanceDate.value
+					? dayjs(targetDate).add(1, "day").format("YYYY-MM-DD")
+					: targetDate
 			correctedOutLocal.value = `${endDate}T${activeShift.end_time}`
 		}
 		approver.value = data?.default_approver || data?.approvers?.[0]?.name || ""
@@ -277,9 +282,12 @@ async function loadContext() {
 		else if (!data?.existing_in_time && data?.existing_out_time) correctionType.value = "Missing In"
 		else if (!data?.existing_in_time && !data?.existing_out_time) correctionType.value = "Missing Both"
 	} catch (err) {
+		if (reqId !== contextReqId) return
 		contextError.value = formatErrorMessage(err, __("Request failed."))
 	} finally {
-		loadingContext.value = false
+		if (reqId === contextReqId) {
+			loadingContext.value = false
+		}
 	}
 }
 

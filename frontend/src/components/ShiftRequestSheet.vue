@@ -264,21 +264,27 @@ function resetForm() {
 	approver.value = activeApprovers.value[0]?.name || ""
 }
 
+let initDataReqId = 0
+let duplicateReqId = 0
+
 async function loadInitialData() {
 	if (!props.modelValue || !props.date || !employee.data?.name) return
+	const reqId = ++initDataReqId
 	const empName = employee.data.name
+	const targetDateStr = props.date
 	const swapColleaguesMethod = getExtensionMethod("mobile_attendance", "swap_colleagues_method")
 	const workBranch = props.shift?.custom_work_branch || employee.data?.branch
 	const [ltRes, laRes, saRes, stRes, empRes] = await Promise.allSettled([
-		frappeRequest({ url: "/api/method/hrms.api.get_leave_types", params: { employee: empName, date: props.date } }),
+		frappeRequest({ url: "/api/method/hrms.api.get_leave_types", params: { employee: empName, date: targetDateStr } }),
 		frappeRequest({ url: "/api/method/hrms.api.get_leave_approval_details", params: { employee: empName } }),
 		frappeRequest({ url: "/api/method/hrms.api.get_shift_request_approvers", params: { employee: empName } }),
 		frappeRequest({ url: "/api/method/frappe.client.get_list", params: { doctype: "Shift Type", fields: JSON.stringify(["name"]), limit_page_length: 100 } }),
 		swapColleaguesMethod
 			? frappeRequest({ url: `/api/method/${swapColleaguesMethod}`, params: workBranch ? { branch: workBranch } : {} })
 			: frappeRequest({ url: "/api/method/hrms.api.get_all_employees" }),
-		checkDuplicates(empName, props.date),
+		checkDuplicates(empName, targetDateStr),
 	])
+	if (reqId !== initDataReqId) return
 	if (ltRes.status === "fulfilled") {
 		leaveTypeOptions.value = ltRes.value?.message || ltRes.value || []
 		if (!leaveType.value && leaveTypeOptions.value.length) leaveType.value = leaveTypeOptions.value[0]
@@ -297,10 +303,13 @@ async function loadInitialData() {
 						(!workBranch || !e.branch || e.branch === workBranch)
 				)
 	}
-	approver.value = activeApprovers.value[0]?.name || ""
+	if (!approver.value || !activeApprovers.value.some((a) => a.name === approver.value)) {
+		approver.value = activeApprovers.value[0]?.name || ""
+	}
 }
 
 async function checkDuplicates(empName, dateStr) {
+	const reqId = ++duplicateReqId
 	pendingLeaveExists.value = false
 	pendingShiftExists.value = false
 	try {
@@ -314,6 +323,7 @@ async function checkDuplicates(empName, dateStr) {
 				params: { doctype: "Shift Request", fields: JSON.stringify(["name"]), filters: JSON.stringify([["employee", "=", empName], ["docstatus", "=", 0], ["status", "not in", ["Rejected", "Cancelled"]], ["from_date", "<=", dateStr], ["to_date", ">=", dateStr]]), limit_page_length: 1 },
 			}),
 		])
+		if (reqId !== duplicateReqId) return
 		pendingLeaveExists.value = (lRes?.message || lRes || []).length > 0
 		pendingShiftExists.value = (sRes?.message || sRes || []).length > 0
 	} catch {
@@ -393,6 +403,9 @@ watch([targetEmployee, targetDate], () => {
 function buildPayload() {
 	if (mode.value === "leave") {
 		if (!leaveType.value) return { error: __("Leave Type is required.") }
+		if (hasMakeupShift.value && (!makeupDate.value || !makeupShiftType.value)) {
+			return { error: __("Makeup date and shift type are required.") }
+		}
 		return {
 			doc: {
 				doctype: "Leave Application",

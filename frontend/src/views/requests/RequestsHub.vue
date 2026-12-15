@@ -62,6 +62,13 @@
 					<div class="pointer-events-none absolute right-0 top-0 bottom-1 w-6 bg-gradient-to-l from-gray-50 to-transparent" aria-hidden="true" />
 				</div>
 
+				<div v-if="errorMessage && items.length" class="bg-red-50 rounded-lg p-3 flex items-center justify-between gap-2 border border-red-200" data-testid="mob-requests-error-banner">
+					<p class="text-xs text-red-700">{{ errorMessage }}</p>
+					<Button variant="outline" size="sm" @click="fetchRequests(1, false)">
+						{{ __("Retry") }}
+					</Button>
+				</div>
+
 				<div v-if="loading && !items.length" class="flex py-12 justify-center" data-testid="mob-requests-loading">
 					<LoadingIndicator class="w-8 h-8 text-gray-800" />
 				</div>
@@ -254,15 +261,21 @@ function itemMetric(item) {
 	return ""
 }
 
+let listReqId = 0
+
 async function fetchRequests(page = 1, append = false) {
+	const reqId = ++listReqId
 	await loadExtensions()
+	if (reqId !== listReqId) return
 	const method = getExtensionMethod("mobile_requests", "list_method")
 	if (!method) {
 		errorMessage.value = __("This feature is not enabled on this server.")
 		return
 	}
-	if (append) loadingMore.value = true
-	else {
+	if (append) {
+		loadingMore.value = true
+		errorMessage.value = ""
+	} else {
 		loading.value = true
 		errorMessage.value = ""
 	}
@@ -272,6 +285,7 @@ async function fetchRequests(page = 1, append = false) {
 		if (selectedStatus.value !== "All") params.status = selectedStatus.value
 
 		const res = await frappeRequest({ url: `/api/method/${method}`, params })
+		if (reqId !== listReqId) return
 		const payload = res?.message || res || {}
 		const rows = Array.isArray(payload)
 			? payload
@@ -292,10 +306,14 @@ async function fetchRequests(page = 1, append = false) {
 					? payload.has_next
 					: page * PAGE_SIZE < totalCount.value
 	} catch (err) {
+		if (reqId !== listReqId) return
+		if (!append) items.value = []
 		errorMessage.value = extractError(err, __("Could not load requests."))
 	} finally {
-		loading.value = false
-		loadingMore.value = false
+		if (reqId === listReqId) {
+			loading.value = false
+			loadingMore.value = false
+		}
 	}
 }
 
@@ -329,6 +347,12 @@ function navigateToCreate(routeName) {
 	if (router.hasRoute(routeName)) router.push({ name: routeName })
 }
 
-onMounted(() => fetchRequests(1, false))
-onIonViewWillEnter(() => fetchRequests(1, false))
+let hasMounted = false
+onMounted(async () => {
+	await fetchRequests(1, false)
+	hasMounted = true
+})
+onIonViewWillEnter(() => {
+	if (hasMounted) fetchRequests(1, false)
+})
 </script>

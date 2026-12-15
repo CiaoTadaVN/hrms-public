@@ -237,29 +237,39 @@ function goBack() {
 	}
 }
 
+let innoDetailReqId = 0
+
 async function fetchInnoDetail() {
+	const targetId = props.id
 	const detailMethod = getExtensionMethod("inno_payslips", "detail_method")
 	const listMethod = getExtensionMethod("inno_payslips", "list_method")
 	if (!detailMethod) {
 		innoError.value = __("This feature is not enabled on this server.")
 		return
 	}
+	const reqId = ++innoDetailReqId
 	innoLoading.value = true
 	innoError.value = ""
 	try {
 		const [linesRes, listRes] = await Promise.all([
-			frappeRequest({ url: `/api/method/${detailMethod}`, params: { name: props.id } }),
+			frappeRequest({ url: `/api/method/${detailMethod}`, params: { name: targetId } }),
 			listMethod ? frappeRequest({ url: `/api/method/${listMethod}` }) : Promise.resolve({}),
 		])
+		if (reqId !== innoDetailReqId) return
 		const linesPayload = linesRes?.message || linesRes || {}
 		innoLines.value = linesPayload.lines || []
 		const listPayload = listRes?.message || listRes || {}
 		const allSlips = listPayload.payslips || []
-		innoSlip.value = allSlips.find((s) => s.name === props.id) || null
+		innoSlip.value = allSlips.find((s) => s.name === targetId) || null
 	} catch (err) {
+		if (reqId !== innoDetailReqId) return
+		innoSlip.value = null
+		innoLines.value = []
 		innoError.value = err?.messages?.[0] || err?.message || __("Could not load payslip details.")
 	} finally {
-		innoLoading.value = false
+		if (reqId === innoDetailReqId) {
+			innoLoading.value = false
+		}
 	}
 }
 
@@ -354,6 +364,17 @@ function downloadPDF() {
 			loading.value = false
 		})
 }
+
+watch(
+	() => props.id,
+	(nextId, prevId) => {
+		if (nextId && nextId !== prevId && extensionsReady.value && isInnoPayslips.value) {
+			innoSlip.value = null
+			innoLines.value = []
+			fetchInnoDetail()
+		}
+	}
+)
 
 onMounted(async () => {
 	await loadExtensions()
