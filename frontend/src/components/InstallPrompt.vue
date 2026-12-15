@@ -31,7 +31,7 @@
 						<FeatherIcon
 							name="x"
 							class="ml-auto h-4 w-4 text-gray-700"
-							@click="iosInstallMessage = false"
+							@click="dismissIosPrompt"
 						/>
 					</span>
 				</div>
@@ -53,9 +53,34 @@
 </template>
 
 <script setup>
-import { ref } from "vue"
+import { onBeforeUnmount, ref, watch } from "vue"
 
 import { Dialog, Popover, FeatherIcon } from "frappe-ui"
+
+const DISMISS_KEY = "hrms_pwa_install_dismissed_at"
+const DISMISS_TTL_MS = 30 * 24 * 60 * 60 * 1000
+let dismissedInMemory = false
+
+function isDismissed() {
+	if (dismissedInMemory) return true
+	try {
+		const raw = window.localStorage?.getItem(DISMISS_KEY)
+		if (!raw) return false
+		const ts = Number(raw)
+		return Number.isFinite(ts) && Date.now() - ts < DISMISS_TTL_MS
+	} catch {
+		return false
+	}
+}
+
+function markDismissed() {
+	dismissedInMemory = true
+	try {
+		window.localStorage?.setItem(DISMISS_KEY, String(Date.now()))
+	} catch {
+		// ignore storage restriction
+	}
+}
 
 // Initialize deferredPrompt for use later to show browser install prompt.
 const deferredPrompt = ref(null)
@@ -72,32 +97,56 @@ const isIos = () => {
 const isInStandaloneMode = () =>
 	"standalone" in window.navigator && window.navigator.standalone
 
-// Checks if should display install popup notification:
-if (isIos() && !isInStandaloneMode()) {
+// Checks if should display install popup notification (only on Home route):
+const isHomeRoute = () =>
+	typeof window !== "undefined" &&
+	(window.location.pathname === "/hrms" ||
+		window.location.pathname === "/hrms/" ||
+		window.location.pathname === "/hrms/home")
+
+if (isIos() && !isInStandaloneMode() && !isDismissed() && isHomeRoute()) {
 	iosInstallMessage.value = true
 }
 
-window.addEventListener("beforeinstallprompt", (e) => {
-	// Prevent the mini-infobar from appearing on mobile
+function dismissIosPrompt() {
+	iosInstallMessage.value = false
+	markDismissed()
+}
+
+function onBeforeInstallPrompt(e) {
 	e.preventDefault()
-	// Stash the event so it can be triggered later.
 	deferredPrompt.value = e
+	if (isDismissed() || !isHomeRoute()) return
 	if (isIos() && !isInStandaloneMode()) {
 		iosInstallMessage.value = true
 	} else {
 		showDialog.value = true
 	}
-	// Optionally, send analytics event that PWA install promo was shown.
-	console.log(`'beforeinstallprompt' event was fired.`)
-})
+}
 
-window.addEventListener("appinstalled", () => {
+function onAppInstalled() {
 	showDialog.value = false
 	deferredPrompt.value = null
+	markDismissed()
+}
+
+watch(showDialog, (val, prev) => {
+	if (prev && !val) {
+		markDismissed()
+	}
+})
+
+window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt)
+window.addEventListener("appinstalled", onAppInstalled)
+
+onBeforeUnmount(() => {
+	window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt)
+	window.removeEventListener("appinstalled", onAppInstalled)
 })
 
 async function install() {
-	deferredPrompt.value.prompt()
+	deferredPrompt.value?.prompt()
 	showDialog.value = false
+	markDismissed()
 }
 </script>

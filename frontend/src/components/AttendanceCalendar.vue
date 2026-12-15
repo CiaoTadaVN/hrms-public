@@ -11,7 +11,7 @@
 					@click="firstOfMonth = firstOfMonth.subtract(1, 'M')"
 				/>
 				<span class="text-lg text-gray-800 font-bold">
-					{{ firstOfMonth.format("MMMM") }} {{ firstOfMonth.format("YYYY") }}
+					{{ __("Month {0}", [firstOfMonth.format("MM/YYYY")]) }}
 				</span>
 				<Button
 					icon="chevron-right"
@@ -28,7 +28,7 @@
 				>
 					{{ day }}
 				</div>
-				<div v-for="_ in firstOfMonth.get('d')" />
+				<div v-for="_ in leadingBlanks" :key="`blank-${_}`" />
 				<div v-for="index in firstOfMonth.endOf('M').get('D')">
 					<div
 						class="h-8 w-8 flex rounded-full mx-auto"
@@ -44,13 +44,13 @@
 			<hr />
 
 			<!-- Summary -->
-			<div class="grid grid-cols-4 mx-2">
-				<div v-for="status in summaryStatuses" class="flex flex-col gap-1">
-					<div class="flex flex-row gap-1 items-center">
-						<span class="rounded full h-3 w-3" :class="colorMap[status]" />
-						<span class="text-gray-600 text-sm font-medium leading-5"> {{ __(status) }} </span>
+			<div class="grid grid-cols-4 gap-1 mx-1">
+				<div v-for="status in summaryStatuses" :key="status" class="flex flex-col items-center justify-between gap-1">
+					<div class="flex flex-row gap-1 items-center justify-center">
+						<span class="rounded-full h-2.5 w-2.5 shrink-0" :class="colorMap[status]" />
+						<span class="text-gray-600 text-xs font-medium leading-4 whitespace-nowrap">{{ __(status) }}</span>
 					</div>
-					<span class="text-gray-800 text-base font-semibold leading-6 mx-auto">
+					<span class="text-gray-800 text-base font-semibold leading-6">
 						{{ summary[status] || 0 }}
 					</span>
 				</div>
@@ -106,16 +106,19 @@ const getEventOnDate = (date) => {
 	return calendarEvents.data[firstOfMonth.value.date(date).format("YYYY-MM-DD")]
 }
 
-const getFirstLetter = (s) => Array.from(s.trim())[0] // Unicode
+const leadingBlanks = computed(() => {
+	const jsDay = firstOfMonth.value.get("d")
+	return jsDay === 0 ? 6 : jsDay - 1
+})
 
 const DAYS = [
-	getFirstLetter(__("Sunday")),
-	getFirstLetter(__("Monday")),
-	getFirstLetter(__("Tuesday")),
-	getFirstLetter(__("Wednesday")),
-	getFirstLetter(__("Thursday")),
-	getFirstLetter(__("Friday")),
-	getFirstLetter(__("Saturday")),
+	__("Mon"),
+	__("Tue"),
+	__("Wed"),
+	__("Thu"),
+	__("Fri"),
+	__("Sat"),
+	__("Sun"),
 ]
 
 //resources

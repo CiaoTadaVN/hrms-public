@@ -12,19 +12,19 @@ const transformLeaveData = (data) => {
 }
 
 export const getLeaveDates = (leave) => {
+	const fmt = dayjs.locale() === "vi" ? "DD/MM" : "D MMM"
 	if (leave.from_date == leave.to_date)
-		return dayjs(leave.from_date).format("D MMM")
+		return dayjs(leave.from_date).format(fmt)
 	else
-		return `${dayjs(leave.from_date).format("D MMM")} - ${dayjs(
+		return `${dayjs(leave.from_date).format(fmt)} - ${dayjs(
 			leave.to_date
-		).format("D MMM")}`
+		).format(fmt)}`
 }
 
 export const myLeaves = createResource({
 	url: "hrms.api.get_leave_applications",
 	params: {
 		employee: employeeResource.data.name,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:my_leaves",
@@ -42,7 +42,6 @@ export const teamLeaves = createResource({
 		employee: employeeResource.data.name,
 		approver_id: employeeResource.data.user_id,
 		for_approval: 1,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:team_leaves",

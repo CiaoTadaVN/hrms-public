@@ -10,7 +10,8 @@
 				:to="{ name: link.route }"
 			>
 				<div class="flex flex-row items-center gap-3 grow">
-					<component :is="link.icon" class="h-5 w-5 text-gray-500" />
+					<FeatherIcon v-if="link.featherIcon" :name="link.featherIcon" class="h-5 w-5 text-gray-500" />
+					<component v-else :is="link.icon" class="h-5 w-5 text-gray-500" />
 					<div class="text-base font-normal text-gray-800">
 						{{ link.title }}
 					</div>

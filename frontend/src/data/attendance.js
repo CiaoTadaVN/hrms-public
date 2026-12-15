@@ -2,11 +2,12 @@ import { createResource } from "frappe-ui"
 import { employeeResource } from "./employee"
 
 import dayjs from "@/utils/dayjs"
+import { translate as __ } from "@/plugins/translationsPlugin"
 
 
 export const getDates = (shift) => {
-	const fromDate = dayjs(shift.from_date).format("D MMM")
-	const toDate = shift.to_date ? dayjs(shift.to_date).format("D MMM") : "Ongoing"
+	const fromDate = dayjs(shift.from_date).format("DD/MM")
+	const toDate = shift.to_date ? dayjs(shift.to_date).format("DD/MM") : __("Ongoing")
 	return fromDate == toDate ? fromDate : `${fromDate} - ${toDate}`
 }
 
@@ -18,8 +19,8 @@ export const getTotalDays = (shift) => {
 }
 
 export const getShiftDates = (shift) => {
-	const startDate = dayjs(shift.start_date).format("D MMM")
-	const endDate = shift.end_date ? dayjs(shift.end_date).format("D MMM") : "Ongoing"
+	const startDate = dayjs(shift.start_date).format("DD/MM")
+	const endDate = shift.end_date ? dayjs(shift.end_date).format("DD/MM") : __("Ongoing")
 	return startDate == endDate ? startDate : `${startDate} - ${endDate}`
 }
 
@@ -50,7 +51,6 @@ export const myAttendanceRequests = createResource({
 	url: "hrms.api.get_attendance_requests",
 	params: {
 		employee: employeeResource.data.name,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:my_attendance_requests",
@@ -70,7 +70,6 @@ export const myShiftRequests = createResource({
 	url: "hrms.api.get_shift_requests",
 	params: {
 		employee: employeeResource.data.name,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:my_shift_requests",
@@ -85,7 +84,6 @@ export const teamShiftRequests = createResource({
 		employee: employeeResource.data.name,
 		approver_id: employeeResource.data.user_id,
 		for_approval: 1,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:team_shift_requests",
@@ -98,7 +96,6 @@ export const teamAttendanceRequests = createResource({
 	params: {
 		employee: employeeResource.data.name,
 		for_approval: 1,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:team_attendance_requests",

@@ -3,14 +3,21 @@
 		<template #body>
 			<div class="flex flex-col mt-7 mb-7 p-4 gap-7">
 				<AttendanceCalendar />
-				<div class="w-full">
+				<div v-if="hasHistoryModule" class="w-full">
+					<router-link :to="{ name: 'AttendanceHistoryView' }" v-slot="{ navigate }">
+						<Button @click="navigate" variant="outline" data-testid="mob-attendance-history-btn" class="w-full min-h-[44px] text-sm">
+							{{ __("Attendance History") }}
+						</Button>
+					</router-link>
+				</div>
+				<div v-if="hasAttendanceRequestModule" class="w-full">
 					<router-link :to="{ name: 'AttendanceRequestFormView' }" v-slot="{ navigate }">
 						<Button @click="navigate" variant="solid" class="w-full py-5 text-base">
 							{{ __("Request Attendance") }}
 						</Button>
 					</router-link>
 				</div>
-				<div>
+				<div v-if="hasAttendanceRequestModule">
 					<div class="text-lg text-gray-800 font-bold">{{ __("Recent Attendance Requests") }}</div>
 					<RequestList
 						:component="markRaw(AttendanceRequestItem)"
@@ -30,7 +37,7 @@
 					/>
 				</div>
 				<div class="w-full">
-					<router-link :to="{ name: 'ShiftRequestFormView' }" v-slot="{ navigate }">
+					<router-link :to="{ name: 'ShiftChangeStandaloneView' }" v-slot="{ navigate }">
 						<Button @click="navigate" variant="solid" class="w-full py-5 text-base">
 							{{ __("Request a Shift") }}
 						</Button>
@@ -60,6 +67,7 @@ import ShiftRequestItem from "@/components/ShiftRequestItem.vue"
 import ShiftAssignmentItem from "@/components/ShiftAssignmentItem.vue"
 import RequestList from "@/components/RequestList.vue"
 import AttendanceCalendar from "@/components/AttendanceCalendar.vue"
+import { getExtensionMethod, isModuleHidden } from "@/data/extensions"
 
 import {
 	getShiftDates,
@@ -71,6 +79,10 @@ import {
 
 const employee = inject("$employee")
 const dayjs = inject("$dayjs")
+const hasHistoryModule = computed(() =>
+	Boolean(getExtensionMethod("mobile_attendance", "checkin_history_method"))
+)
+const hasAttendanceRequestModule = computed(() => !isModuleHidden("AttendanceRequests"))
 
 const shifts = createResource({
 	url: "hrms.api.get_shifts",

@@ -137,7 +137,7 @@ watch(
   	(newApprover) => {
 			const approverField = formFields.data.find(f => f.fieldname === "leave_approver")
 			const selected = approverField?.documentList?.find(opt => opt.value === newApprover)
-			leaveApplication.value.leave_approver_name = selected?.label?.split(" : ")[1] || ""
+			leaveApplication.value.leave_approver_name = selected?.label || ""
   }
 )
 
@@ -254,9 +254,7 @@ function setLeaveApprovers(data) {
 	)
 	leave_approver.reqd = data?.is_mandatory
 	leave_approver.documentList = data?.department_approvers.map((approver) => ({
-		label: approver.full_name
-			? `${approver.name} : ${approver.full_name}`
-			: approver.name,
+		label: approver.full_name || approver.name,
 		value: approver.name,
 	}))
 	if (!leaveApplication.value.leave_approver){
@@ -271,7 +269,7 @@ function setLeaveTypes(data) {
 		(field) => field.fieldname === "leave_type"
 	)
 	leave_type.documentList = data?.map((leave_type) => ({
-		label: leave_type,
+		label: __(leave_type, null, "Leave Type"),
 		value: leave_type,
 	}))
 }
