@@ -104,6 +104,7 @@
 									:reqd="Boolean(field.reqd)"
 									:hidden="isFieldHidden(field)"
 									:errorMessage="field.error_message"
+									:displayLabel="formModel[`${field.fieldname}_name`] || ''"
 									:minDate="field.minDate"
 									:maxDate="field.maxDate"
 									:addSectionPadding="fieldList[0].name !== field.name"
@@ -145,6 +146,7 @@
 						:reqd="Boolean(field.reqd)"
 						:hidden="isFieldHidden(field)"
 						:errorMessage="field.error_message"
+						:displayLabel="formModel[`${field.fieldname}_name`] || ''"
 						:minDate="field.minDate"
 						:maxDate="field.maxDate"
 					/>
@@ -507,6 +509,23 @@ async function uploadAllAttachments(documentType, documentName, attachments) {
 }
 
 // CRUD for doc
+let lastErrorToastText = ""
+let lastErrorToastAt = 0
+
+function showErrorToast(text) {
+	const now = Date.now()
+	if (lastErrorToastText === text && now - lastErrorToastAt < 1000) return
+	lastErrorToastText = text
+	lastErrorToastAt = now
+	toast({
+		title: __("Error"),
+		text,
+		icon: "alert-circle",
+		position: "bottom-center",
+		iconClasses: "text-red-500",
+	})
+}
+
 const docList = createListResource({
 	doctype: props.doctype,
 	insert: {
@@ -526,13 +545,7 @@ const docList = createListResource({
 			})
 		},
 		onError() {
-			toast({
-				title: __("Error"),
-				text: __("Error creating {0}", [__(props.doctype)]),
-				icon: "alert-circle",
-				position: "bottom-center",
-				iconClasses: "text-red-500",
-			})
+			showErrorToast(__("Error creating {0}", [__(props.doctype)]))
 			console.log(`Error creating ${props.doctype}`)
 		},
 	},
@@ -553,13 +566,7 @@ const documentResource = createDocumentResource({
 			})
 		},
 		onError() {
-			toast({
-				title: __("Error"),
-				text: __("Error updating {0}", [__(props.doctype)]),
-				icon: "alert-circle",
-				position: "bottom-center",
-				iconClasses: "text-red-500",
-			})
+			showErrorToast(__("Error updating {0}", [__(props.doctype)]))
 			console.log(`Error updating ${props.doctype}`)
 		},
 	},
@@ -575,13 +582,7 @@ const documentResource = createDocumentResource({
 			})
 		},
 		onError() {
-			toast({
-				title: __("Error"),
-				text: __("Error deleting {0}", [__(props.doctype)]),
-				icon: "alert-circle",
-				position: "bottom-center",
-				iconClasses: "text-red-500",
-			})
+			showErrorToast(__("Error deleting {0}", [__(props.doctype)]))
 			console.log(`Error deleting ${props.doctype}`)
 		},
 	},
@@ -808,15 +809,16 @@ const isFormReady = computed(() => {
 
 onMounted(async () => {
 	if (props.id) {
+		workflow.value = useWorkflow(props.doctype)
 		await documentResource.get.promise
 		formModel.value = { ...documentResource.doc }
-		await docPermissions.reload()
-		await permittedWriteFields.reload()
-		await attachedFiles.reload()
+		await Promise.all([
+			docPermissions.reload(),
+			permittedWriteFields.reload(),
+			attachedFiles.reload(),
+			workflow.value.workflowDoc.promise,
+		])
 		await setFormattedCurrency()
-
-		// workflow
-		workflow.value = useWorkflow(props.doctype)
 
 		isFormDirty.value = false
 	}

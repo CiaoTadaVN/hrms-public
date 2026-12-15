@@ -1,9 +1,20 @@
-import { isModuleHidden, loadExtensions } from "@/data/extensions"
+import { getExtensionMethod, isModuleHidden, loadExtensions } from "@/data/extensions"
 
 async function guardRetiredAttendanceRequest(fallbackRouteName) {
 	await loadExtensions()
 	if (isModuleHidden("AttendanceRequests")) {
 		return { name: fallbackRouteName, replace: true }
+	}
+}
+
+async function guardLegacyShiftRequestForm(to) {
+	await loadExtensions()
+	if (
+		getExtensionMethod("mobile_attendance", "employee_assignments_method") ||
+		getExtensionMethod("mobile_attendance", "swap_colleagues_method") ||
+		getExtensionMethod("mobile_requests", "detail_method")
+	) {
+		return { name: "ShiftChangeStandaloneView", query: to.query, replace: true }
 	}
 }
 
@@ -40,6 +51,7 @@ const routes = [
 	{
 		name: "ShiftRequestFormView",
 		path: "/shift-requests/new",
+		beforeEnter: guardLegacyShiftRequestForm,
 		component: () => import("@/views/attendance/ShiftRequestForm.vue"),
 	},
 	{
