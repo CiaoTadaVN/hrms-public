@@ -296,6 +296,39 @@ function resetForm() {
 
 let initDataReqId = 0
 let duplicateReqId = 0
+let swapColleaguesReqId = 0
+
+async function loadSwapColleagues() {
+	if (!props.modelValue || !employee.data?.name) return
+	const reqId = ++swapColleaguesReqId
+	const empName = employee.data.name
+	const swapColleaguesMethod = getExtensionMethod("mobile_attendance", "swap_colleagues_method")
+	const workBranch = props.shift?.custom_work_branch || employee.data?.branch
+	try {
+		const res = swapColleaguesMethod
+			? await frappeRequest({
+					url: `/api/method/${swapColleaguesMethod}`,
+					params: includeOtherBranches.value
+						? { include_other_branches: 1 }
+						: workBranch
+							? { branch: workBranch }
+							: {},
+			  })
+			: await frappeRequest({ url: "/api/method/hrms.api.get_all_employees" })
+		if (reqId !== swapColleaguesReqId) return
+		const all = res?.message || res || []
+		colleagueOptions.value = swapColleaguesMethod
+			? all
+			: all.filter(
+					(e) =>
+						e.status === "Active" &&
+						e.name !== empName &&
+						(includeOtherBranches.value || !workBranch || !e.branch || e.branch === workBranch)
+				)
+	} catch {
+		if (reqId === swapColleaguesReqId) colleagueOptions.value = []
+	}
+}
 
 async function loadInitialData() {
 	if (!props.modelValue || !props.date || !employee.data?.name) return
@@ -441,7 +474,7 @@ watch(includeOtherBranches, () => {
 		targetEmployee.value = ""
 		targetAssignment.value = ""
 		targetShifts.value = []
-		loadInitialData()
+		loadSwapColleagues()
 	}
 })
 

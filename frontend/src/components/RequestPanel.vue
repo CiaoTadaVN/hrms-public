@@ -25,12 +25,12 @@
 			>
 				<div class="flex flex-col gap-0.5 min-w-0">
 					<span class="text-xs font-semibold text-gray-900 truncate">{{ __(item.doctype) }}</span>
-					<span class="text-xs text-gray-500 truncate">{{ item.summary || item.name }}</span>
+					<span class="text-xs text-gray-500 truncate">{{ formatUnifiedSummary(item) }}</span>
 				</div>
 				<Badge
 					variant="subtle"
-					:theme="unifiedStatusTheme(item.status)"
-					:label="__(item.status)"
+					:theme="unifiedStatusTheme(item.approval_status || item.status)"
+					:label="__(item.approval_status || item.status || 'Pending')"
 					size="sm"
 				/>
 			</button>
@@ -78,6 +78,28 @@ function unifiedStatusTheme(status) {
 	if (status === "Rejected") return "red"
 	if (status === "Cancelled") return "gray"
 	return "orange"
+}
+
+function formatUnifiedSummary(item) {
+	const d = item?.details || {}
+	if (item?.doctype === "Leave Application") {
+		const lt = d.leave_type ? __(d.leave_type, null, "Leave Type") : ""
+		const range = d.from_date && d.to_date && d.from_date !== d.to_date ? `${d.from_date} → ${d.to_date}` : d.from_date || ""
+		return [lt, range].filter(Boolean).join(" · ") || item.name
+	}
+	if (item?.doctype === "Shift Request") {
+		const range = d.from_date && d.to_date && d.from_date !== d.to_date ? `${d.from_date} → ${d.to_date}` : d.from_date || ""
+		return [d.shift_type, range].filter(Boolean).join(" · ") || item.name
+	}
+	if (item?.doctype === "Inno Attendance Correction") {
+		const ct = d.correction_type ? __(d.correction_type) : ""
+		return [d.attendance_date, ct].filter(Boolean).join(" · ") || item.name
+	}
+	if (item?.doctype === "Inno Overtime Request") {
+		const hrs = d.requested_hours != null ? `${d.requested_hours}h` : ""
+		return [d.overtime_date, d.shift, hrs].filter(Boolean).join(" · ") || item.name
+	}
+	return item?.name || ""
 }
 
 function openUnifiedRequest(item) {
@@ -163,6 +185,12 @@ onMounted(async () => {
 	useListUpdate(socket, "Expense Claim", () => teamClaims.reload())
 	useListUpdate(socket, "Shift Request", () => {
 		teamShiftRequests.reload()
+		if (unifiedListMethod.value) loadUnifiedRequests()
+	})
+	useListUpdate(socket, "Inno Attendance Correction", () => {
+		if (unifiedListMethod.value) loadUnifiedRequests()
+	})
+	useListUpdate(socket, "Inno Overtime Request", () => {
 		if (unifiedListMethod.value) loadUnifiedRequests()
 	})
 	if (!isModuleHidden("AttendanceRequests")) {

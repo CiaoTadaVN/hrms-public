@@ -116,6 +116,7 @@ import { computed, inject, onMounted, ref } from "vue"
 import EmployeeAvatar from "@/components/EmployeeAvatar.vue"
 import EmptyState from "@/components/EmptyState.vue"
 
+import { getExtensionMethod } from "@/data/extensions"
 import {
 	unreadNotificationsCount,
 	notifications,
@@ -193,7 +194,11 @@ function getItemRoute(item) {
 	if (!doctype || !docname) {
 		return { name: "Notifications" }
 	}
-	if (UNIFIED_REQUEST_DOCTYPES.has(doctype) && router.hasRoute("RequestDetailView")) {
+	if (
+		UNIFIED_REQUEST_DOCTYPES.has(doctype) &&
+		router.hasRoute("RequestDetailView") &&
+		getExtensionMethod("mobile_requests", "detail_method")
+	) {
 		return {
 			name: "RequestDetailView",
 			params: { doctype, name: docname },

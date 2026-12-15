@@ -45,24 +45,6 @@
 						</div>
 					</div>
 
-					<div v-if="createdCheckinRows.length > 0 || doc.approval_status === 'Approved'" class="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-2.5" data-testid="mob-correction-created-checkins">
-						<div class="text-xs font-bold uppercase tracking-wide text-gray-500">{{ __("Recorded Check-ins") }}</div>
-						<div v-if="createdCheckinRows.length > 0" class="flex flex-col gap-1.5">
-							<div
-								v-for="ci in createdCheckinRows"
-								:key="ci.name"
-								class="flex items-center justify-between gap-2 rounded-lg bg-green-50 border border-green-200 px-2.5 py-2 text-xs"
-							>
-								<div class="flex items-center gap-2 min-w-0">
-									<Badge v-if="ci.log_type" variant="subtle" :theme="ci.log_type === 'IN' ? 'green' : 'blue'" :label="ci.log_type === 'IN' ? __('In') : __('Out')" size="sm" />
-									<span v-if="ci.time" class="font-mono font-semibold text-gray-900">{{ formatDateTime(ci.time) }}</span>
-								</div>
-								<span class="font-mono text-[11px] text-gray-500 truncate">{{ ci.name }}</span>
-							</div>
-						</div>
-						<p v-else class="text-xs text-gray-500">{{ __("No linked check-in records found.") }}</p>
-					</div>
-
 					<div class="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-3">
 						<div class="text-xs font-bold uppercase tracking-wide text-gray-500">{{ __("Check-in Comparison") }}</div>
 						<div class="grid grid-cols-2 gap-2.5 text-xs">

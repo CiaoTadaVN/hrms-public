@@ -128,17 +128,17 @@
 							<div class="flex items-center gap-2 min-w-0">
 								<span class="text-sm font-bold text-gray-900 truncate">{{ shift.shift_type }}</span>
 								<span
-									v-if="shiftPunchInfo(shift).statusLabel"
+									v-if="shiftPunchMap[shift.name]?.statusLabel"
 									data-testid="mob-schedule-shift-status"
 									class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold shrink-0"
-									:class="shiftPunchInfo(shift).isComplete ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'"
+									:class="shiftPunchMap[shift.name]?.isComplete ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'"
 								>
-									{{ shiftPunchInfo(shift).statusLabel }}
+									{{ shiftPunchMap[shift.name]?.statusLabel }}
 								</span>
 							</div>
 							<span class="text-xs text-gray-500 font-mono">{{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}</span>
-							<span v-if="shiftPunchInfo(shift).showPunches" data-testid="mob-schedule-shift-punches" class="text-[11px] text-gray-600 font-mono">
-								{{ __("In") }}: {{ shiftPunchInfo(shift).inTime || "--:--" }} &middot; {{ __("Out") }}: {{ shiftPunchInfo(shift).outTime || "--:--" }}
+							<span v-if="shiftPunchMap[shift.name]?.showPunches" data-testid="mob-schedule-shift-punches" class="text-[11px] text-gray-600 font-mono">
+								{{ __("In") }}: {{ shiftPunchMap[shift.name]?.inTime || "--:--" }} &middot; {{ __("Out") }}: {{ shiftPunchMap[shift.name]?.outTime || "--:--" }}
 							</span>
 						</div>
 						<div class="flex items-center gap-1.5 text-xs font-semibold text-gray-600 shrink-0">
@@ -185,47 +185,68 @@ function normalizeHm(t) {
 	return `${parts[0].padStart(2, "0")}:${parts[1].padStart(2, "0")}`
 }
 
-function shiftPunchInfo(shift) {
+const shiftPunchMap = computed(() => {
+	const map = {}
 	const isFuture = selectedDate.value > todayStr
-	if (isFuture) {
-		return { showPunches: false, inTime: "", outTime: "", isComplete: false, statusLabel: "" }
+	const dayShifts = selectedDayShifts.value || []
+	if (isFuture || dayShifts.length === 0) return map
+
+	const windows = dayShifts
+		.map((shift) => {
+			const startHm = normalizeHm(shift?.start_time)
+			const endHm = normalizeHm(shift?.end_time)
+			if (!startHm || !endHm) return null
+			const startDt = dayjs(`${selectedDate.value} ${startHm}`)
+			let endDt = dayjs(`${selectedDate.value} ${endHm}`)
+			if (!endDt.isAfter(startDt)) endDt = endDt.add(1, "day")
+			return {
+				shift,
+				startDt,
+				endDt,
+				winStart: startDt.subtract(3, "hour"),
+				winEnd: endDt.add(4, "hour"),
+			}
+		})
+		.filter(Boolean)
+		.sort((a, b) => a.startDt.valueOf() - b.startDt.valueOf())
+
+	// Clamp adjacent windows at midpoints on multi-shift days so unlinked punches don't bleed across shifts.
+	for (let i = 0; i < windows.length - 1; i++) {
+		const curr = windows[i]
+		const next = windows[i + 1]
+		const midMs = Math.floor((curr.endDt.valueOf() + next.startDt.valueOf()) / 2)
+		const mid = dayjs(midMs)
+		if (curr.winEnd.isAfter(mid)) curr.winEnd = mid
+		if (next.winStart.isBefore(mid)) next.winStart = mid
 	}
-	const startHm = normalizeHm(shift?.start_time)
-	const endHm = normalizeHm(shift?.end_time)
-	if (!startHm || !endHm) {
-		return { showPunches: false, inTime: "", outTime: "", isComplete: false, statusLabel: "" }
+
+	for (const w of windows) {
+		const matched = selectedDayCheckins.value.filter((row) => {
+			if (row.shift && w.shift.shift_type && row.shift !== w.shift.shift_type) return false
+			const t = dayjs(row.time)
+			return t.isValid() && !t.isBefore(w.winStart) && !t.isAfter(w.winEnd)
+		})
+		const inRow = matched.find((r) => r.log_type === "IN")
+		const outRow = [...matched].reverse().find((r) => r.log_type === "OUT")
+		const inTime = inRow ? dayjs(inRow.time).format("HH:mm") : ""
+		const outTime = outRow ? dayjs(outRow.time).format("HH:mm") : ""
+		const isComplete = Boolean(inRow && outRow)
+		const shiftEnded = selectedDate.value < todayStr || dayjs().isAfter(w.endDt)
+		const statusLabel = isComplete
+			? __("Complete")
+			: shiftEnded || inRow || outRow
+				? __("Needs review")
+				: ""
+		map[w.shift.name] = {
+			showPunches: Boolean(inRow || outRow || shiftEnded),
+			inTime,
+			outTime,
+			isComplete,
+			statusLabel,
+		}
 	}
-	const startDt = dayjs(`${selectedDate.value} ${startHm}`)
-	let endDt = dayjs(`${selectedDate.value} ${endHm}`)
-	if (!endDt.isAfter(startDt)) {
-		endDt = endDt.add(1, "day")
-	}
-	const winStart = startDt.subtract(3, "hour")
-	const winEnd = endDt.add(4, "hour")
-	const matched = selectedDayCheckins.value.filter((row) => {
-		if (row.shift && shift.shift_type && row.shift !== shift.shift_type) return false
-		const t = dayjs(row.time)
-		return t.isValid() && !t.isBefore(winStart) && !t.isAfter(winEnd)
-	})
-	const inRow = matched.find((r) => r.log_type === "IN")
-	const outRow = [...matched].reverse().find((r) => r.log_type === "OUT")
-	const inTime = inRow ? dayjs(inRow.time).format("HH:mm") : ""
-	const outTime = outRow ? dayjs(outRow.time).format("HH:mm") : ""
-	const isComplete = Boolean(inRow && outRow)
-	const shiftEnded = selectedDate.value < todayStr || dayjs().isAfter(endDt)
-	const statusLabel = isComplete
-		? __("Complete")
-		: shiftEnded || inRow || outRow
-			? __("Needs review")
-			: ""
-	return {
-		showPunches: Boolean(inRow || outRow || shiftEnded),
-		inTime,
-		outTime,
-		isComplete,
-		statusLabel,
-	}
-}
+	return map
+})
 
 async function loadSelectedDayCheckins() {
 	const historyMethod = getExtensionMethod("mobile_attendance", "checkin_history_method")
@@ -234,11 +255,18 @@ async function loadSelectedDayCheckins() {
 		return
 	}
 	const reqId = ++dayCheckinReqId
+	const hasEarlyShift = (selectedDayShifts.value || []).some((s) => {
+		const hm = normalizeHm(s?.start_time)
+		return hm && hm < "03:00"
+	})
+	const fromDate = hasEarlyShift
+		? dayjs(selectedDate.value).subtract(1, "day").format("YYYY-MM-DD")
+		: selectedDate.value
 	const nextDate = dayjs(selectedDate.value).add(1, "day").format("YYYY-MM-DD")
 	try {
 		const res = await frappeRequest({
 			url: `/api/method/${historyMethod}`,
-			params: { from_date: selectedDate.value, to_date: nextDate, page: 1, page_size: 60 },
+			params: { from_date: fromDate, to_date: nextDate, page: 1, page_size: 80 },
 		})
 		if (reqId !== dayCheckinReqId) return
 		const rows = (res?.message ?? res ?? {}).rows || []
