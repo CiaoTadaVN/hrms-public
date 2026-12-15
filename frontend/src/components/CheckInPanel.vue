@@ -68,7 +68,8 @@
 		:breakpoints="[0, 1]"
 		@didDismiss="handleModalDismiss"
 	>
-		<div data-testid="mob-checkin-modal" class="h-120 w-full flex flex-col items-center justify-center gap-4 p-4 mb-5">
+		<div class="ion-content-scroll-host max-h-[85vh] overflow-y-auto w-full">
+			<div data-testid="mob-checkin-modal" class="w-full flex flex-col items-center justify-start gap-3 p-4 pb-8">
 			<div class="flex flex-col gap-1.5 mt-2 items-center justify-center">
 				<div class="font-bold text-xl">{{ dayjs(checkinTimestamp).format("HH:mm:ss") }}</div>
 				<div class="font-medium text-gray-500 text-sm">{{ dayjs().format("DD/MM/YYYY") }}</div>
@@ -108,16 +109,26 @@
 				</div>
 			</template>
 
+			<div
+				v-if="submitError"
+				role="alert"
+				data-testid="mob-checkin-submit-error"
+				class="w-full rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-medium text-red-700 text-center leading-relaxed"
+			>
+				{{ submitError }}
+			</div>
+
 			<Button
 				:loading="checkins.insert.loading"
 				:disabled="isConfirmDisabled"
 				variant="solid"
 				data-testid="mob-checkin-confirm-btn"
-				class="w-full min-h-[44px] py-3 text-sm disabled:opacity-50"
+				class="w-full min-h-[44px] py-3 text-sm shrink-0 disabled:opacity-50"
 				@click="submitLog(nextAction.action)"
 			>
 				{{ __("Confirm {0}", [nextAction.label]) }}
 			</Button>
+			</div>
 		</div>
 	</ion-modal>
 </template>
@@ -152,6 +163,7 @@ const locationStatus = ref("")
 const locationError = ref("")
 const locationState = ref("idle")
 const locationTimedOut = ref(false)
+const submitError = ref("")
 let activeRequestId = 0
 let gpsTimer = null
 
@@ -302,6 +314,7 @@ function fetchLocation() {
 
 function openCheckinModal() {
 	if (props.deviceUnregistered) return emit("require-device-registration")
+	submitError.value = ""
 	resetLocationState()
 	checkinTimestamp.value = dayjs().format("YYYY-MM-DD HH:mm:ss")
 	isModalOpen.value = true
@@ -310,33 +323,68 @@ function openCheckinModal() {
 
 function handleModalDismiss() {
 	isModalOpen.value = false
+	submitError.value = ""
 	resetLocationState()
+}
+
+function isNetworkError(error) {
+	if (typeof navigator !== "undefined" && navigator.onLine === false) return true
+	if (!error) return false
+	if (error?.response) return false
+	if (error?.status === 0 || error?.httpStatus === 0) return true
+	const raw = [error?.message, error?.exc, error?.statusText]
+		.filter((v) => typeof v === "string")
+		.join(" ")
+		.toLowerCase()
+	return (
+		raw.includes("failed to fetch") ||
+		raw.includes("networkerror") ||
+		raw.includes("network request failed") ||
+		raw.includes("err_internet_disconnected") ||
+		raw.includes("load failed") ||
+		raw.includes("fetch failed") ||
+		raw.includes("the internet connection appears to be offline") ||
+		raw.includes("network connection was lost")
+	)
 }
 
 function submitLog(logType) {
 	if (isConfirmDisabled.value) return
+	submitError.value = ""
 	const actionLabel = logType === "IN" ? __("Check-in") : __("Check-out")
-	checkins.insert.submit(
-		{
-			employee: employee.data.name,
-			log_type: logType,
-			time: checkinTimestamp.value,
-			latitude: latitude.value,
-			longitude: longitude.value,
-		},
-		{
-			onSuccess() {
-				isModalOpen.value = false
-				toast({ title: __("Success"), text: __("{0} successful!", [actionLabel]), icon: "check-circle", position: "bottom-center", iconClasses: "text-green-500" })
+	const offlineMsg = __("No internet connection. Check-in/out has not been recorded, please try again.")
+	checkins.insert
+		.submit(
+			{
+				employee: employee.data.name,
+				log_type: logType,
+				time: checkinTimestamp.value,
+				latitude: latitude.value,
+				longitude: longitude.value,
 			},
-			onError(error) {
-				const messages = error.messages || [__("{0} failed!", [actionLabel])]
-				for (const msg of messages) {
-					toast({ title: __("Error"), text: msg || __("{0} failed!", [actionLabel]), icon: "alert-circle", position: "bottom-center", iconClasses: "text-red-500" })
-				}
-			},
-		}
-	)
+			{
+				onSuccess() {
+					submitError.value = ""
+					isModalOpen.value = false
+					toast({ title: __("Success"), text: __("{0} successful!", [actionLabel]), icon: "check-circle", position: "bottom-center", iconClasses: "text-green-500" })
+				},
+				onError(error) {
+					const rawMessages = Array.isArray(error?.messages)
+						? error.messages.filter((m) => typeof m === "string" && m.trim())
+						: []
+					const messages = isNetworkError(error)
+						? [offlineMsg]
+						: rawMessages.length > 0
+							? rawMessages
+							: [__("{0} failed!", [actionLabel])]
+					submitError.value = messages.join(" ")
+					for (const msg of messages) {
+						toast({ title: __("Error"), text: msg, icon: "alert-circle", position: "bottom-center", iconClasses: "text-red-500" })
+					}
+				},
+			}
+		)
+		?.catch?.(() => {})
 }
 
 onMounted(() => {
