@@ -181,7 +181,7 @@ const STATUS_FILTERS = [
 const CREATE_ACTIONS = [
 	{ label: "Request a Shift", route: "ShiftRequestFormView", icon: "repeat", testId: "mob-create-shift-request" },
 	{ label: "Request Leave", route: "LeaveApplicationFormView", icon: "calendar", testId: "mob-create-leave-application" },
-	{ label: "Submit Attendance Correction", route: "AttendanceCorrectionFormView", icon: "clock", testId: "mob-create-attendance-correction" },
+	{ label: "Attendance Correction", route: "AttendanceCorrectionFormView", icon: "clock", testId: "mob-create-attendance-correction" },
 	{ label: "Request Overtime", route: "OvertimeRequestFormView", icon: "plus-circle", testId: "mob-create-overtime-request" },
 ]
 

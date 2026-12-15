@@ -84,6 +84,7 @@ const visibleQuickLinks = computed(() => {
 			featherIcon: "user-check",
 			title: __("Request Attendance"),
 			route: "AttendanceRequestFormView",
+			module: "AttendanceRequests",
 		},
 		{
 			icon: markRaw(ShiftIcon),

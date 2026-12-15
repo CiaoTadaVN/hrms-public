@@ -10,14 +10,14 @@
 						</Button>
 					</router-link>
 				</div>
-				<div class="w-full">
+				<div v-if="hasAttendanceRequestModule" class="w-full">
 					<router-link :to="{ name: 'AttendanceRequestFormView' }" v-slot="{ navigate }">
 						<Button @click="navigate" variant="solid" class="w-full py-5 text-base">
 							{{ __("Request Attendance") }}
 						</Button>
 					</router-link>
 				</div>
-				<div>
+				<div v-if="hasAttendanceRequestModule">
 					<div class="text-lg text-gray-800 font-bold">{{ __("Recent Attendance Requests") }}</div>
 					<RequestList
 						:component="markRaw(AttendanceRequestItem)"
@@ -67,7 +67,7 @@ import ShiftRequestItem from "@/components/ShiftRequestItem.vue"
 import ShiftAssignmentItem from "@/components/ShiftAssignmentItem.vue"
 import RequestList from "@/components/RequestList.vue"
 import AttendanceCalendar from "@/components/AttendanceCalendar.vue"
-import { getExtensionMethod } from "@/data/extensions"
+import { getExtensionMethod, isModuleHidden } from "@/data/extensions"
 
 import {
 	getShiftDates,
@@ -82,6 +82,7 @@ const dayjs = inject("$dayjs")
 const hasHistoryModule = computed(() =>
 	Boolean(getExtensionMethod("mobile_attendance", "checkin_history_method"))
 )
+const hasAttendanceRequestModule = computed(() => !isModuleHidden("AttendanceRequests"))
 
 const shifts = createResource({
 	url: "hrms.api.get_shifts",

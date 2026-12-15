@@ -29,6 +29,7 @@ import LeaveRequestItem from "@/components/LeaveRequestItem.vue"
 import ShiftRequestItem from "@/components/ShiftRequestItem.vue"
 
 import { useListUpdate } from "@/composables/realtime"
+import { isModuleHidden } from "@/data/extensions"
 
 const activeTab = ref("My Requests")
 const socket = inject("$socket")
@@ -36,11 +37,21 @@ const socket = inject("$socket")
 const TAB_BUTTONS = ["My Requests", "Team Requests"] // __("My Requests"), __("Team Requests")
 
 const myRequests = computed(() =>
-	updateRequestDetails(myLeaves, myClaims, myShiftRequests, myAttendanceRequests)
+	updateRequestDetails(
+		myLeaves,
+		myClaims,
+		myShiftRequests,
+		isModuleHidden("AttendanceRequests") ? null : myAttendanceRequests
+	)
 )
 
 const teamRequests = computed(() =>
-	updateRequestDetails(teamLeaves, teamClaims, teamShiftRequests, teamAttendanceRequests)
+	updateRequestDetails(
+		teamLeaves,
+		teamClaims,
+		teamShiftRequests,
+		isModuleHidden("AttendanceRequests") ? null : teamAttendanceRequests
+	)
 )
 
 function updateRequestDetails(leaves, claims, shiftRequests, attendanceRequests) {
@@ -75,6 +86,8 @@ onMounted(() => {
 	useListUpdate(socket, "Leave Application", () => teamLeaves.reload())
 	useListUpdate(socket, "Expense Claim", () => teamClaims.reload())
 	useListUpdate(socket, "Shift Request", () => teamShiftRequests.reload())
-	useListUpdate(socket, "Attendance Request", () => teamAttendanceRequests.reload())
+	if (!isModuleHidden("AttendanceRequests")) {
+		useListUpdate(socket, "Attendance Request", () => teamAttendanceRequests.reload())
+	}
 })
 </script>
