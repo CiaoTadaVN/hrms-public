@@ -335,23 +335,12 @@ async function loadInitialData() {
 	const reqId = ++initDataReqId
 	const empName = employee.data.name
 	const targetDateStr = props.date
-	const swapColleaguesMethod = getExtensionMethod("mobile_attendance", "swap_colleagues_method")
-	const workBranch = props.shift?.custom_work_branch || employee.data?.branch
-	const [ltRes, laRes, saRes, stRes, empRes] = await Promise.allSettled([
+	const [ltRes, laRes, saRes, stRes] = await Promise.allSettled([
 		frappeRequest({ url: "/api/method/hrms.api.get_leave_types", params: { employee: empName, date: targetDateStr } }),
 		frappeRequest({ url: "/api/method/hrms.api.get_leave_approval_details", params: { employee: empName } }),
 		frappeRequest({ url: "/api/method/hrms.api.get_shift_request_approvers", params: { employee: empName } }),
 		frappeRequest({ url: "/api/method/frappe.client.get_list", params: { doctype: "Shift Type", fields: JSON.stringify(["name"]), limit_page_length: 100 } }),
-		swapColleaguesMethod
-			? frappeRequest({
-					url: `/api/method/${swapColleaguesMethod}`,
-					params: includeOtherBranches.value
-						? { include_other_branches: 1 }
-						: workBranch
-							? { branch: workBranch }
-							: {},
-			  })
-			: frappeRequest({ url: "/api/method/hrms.api.get_all_employees" }),
+		loadSwapColleagues(),
 		checkDuplicates(empName, targetDateStr),
 	])
 	if (reqId !== initDataReqId) return
@@ -362,17 +351,6 @@ async function loadInitialData() {
 	if (laRes.status === "fulfilled") leaveApprovers.value = (laRes.value?.message || laRes.value || {}).department_approvers || []
 	if (saRes.status === "fulfilled") shiftApprovers.value = saRes.value?.message || saRes.value || []
 	if (stRes.status === "fulfilled") shiftTypeOptions.value = stRes.value?.message || stRes.value || []
-	if (empRes.status === "fulfilled") {
-		const all = empRes.value?.message || empRes.value || []
-		colleagueOptions.value = swapColleaguesMethod
-			? all
-			: all.filter(
-					(e) =>
-						e.status === "Active" &&
-						e.name !== empName &&
-						(includeOtherBranches.value || !workBranch || !e.branch || e.branch === workBranch)
-				)
-	}
 	if (!approver.value || !activeApprovers.value.some((a) => a.name === approver.value)) {
 		approver.value = activeApprovers.value[0]?.name || ""
 	}

@@ -409,10 +409,10 @@ async function loadAll() {
 			frappeRequest({ url: "/api/method/hrms.api.get_holidays_for_employee", params: { employee: employee.data.name } }),
 			loadCalendarEvents(),
 			checkYesterdayMissingCheckout(),
-			loadSelectedDayCheckins(),
 		])
 		shifts.value = shiftsRes?.message ?? shiftsRes ?? []
 		publicHolidayDates.value = new Set((holidaysRes?.message ?? holidaysRes ?? []).map((h) => h.holiday_date))
+		await loadSelectedDayCheckins()
 	} catch (err) {
 		loadError.value = err?.messages?.[0] || err?.message || __("Request failed.")
 	} finally {
