@@ -1,7 +1,7 @@
 import { createResource } from "frappe-ui"
 import { employeeResource } from "./employee"
 
-import { formatListDate } from "@/utils/dayjs"
+import dayjs from "@/utils/dayjs"
 
 const transformLeaveData = (data) => {
 	return data.map((leave) => {
@@ -12,17 +12,19 @@ const transformLeaveData = (data) => {
 }
 
 export const getLeaveDates = (leave) => {
+	const fmt = dayjs.locale() === "vi" ? "DD/MM" : "D MMM"
 	if (leave.from_date == leave.to_date)
-		return formatListDate(leave.from_date)
+		return dayjs(leave.from_date).format(fmt)
 	else
-		return `${formatListDate(leave.from_date)} - ${formatListDate(leave.to_date)}`
+		return `${dayjs(leave.from_date).format(fmt)} - ${dayjs(
+			leave.to_date
+		).format(fmt)}`
 }
 
 export const myLeaves = createResource({
 	url: "hrms.api.get_leave_applications",
 	params: {
 		employee: employeeResource.data.name,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:my_leaves",
@@ -40,7 +42,6 @@ export const teamLeaves = createResource({
 		employee: employeeResource.data.name,
 		approver_id: employeeResource.data.user_id,
 		for_approval: 1,
-		limit: 10,
 	},
 	auto: true,
 	cache: "hrms:team_leaves",
@@ -51,6 +52,9 @@ export const teamLeaves = createResource({
 
 export const leaveBalance = createResource({
 	url: "hrms.api.get_leave_balance_map",
+	params: {
+		employee: employeeResource.data.name,
+	},
 	auto: true,
 	cache: "hrms:leave_balance",
 	transform: (data) => {

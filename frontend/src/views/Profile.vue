@@ -1,19 +1,20 @@
 <template>
 	<ion-page>
 		<ion-content class="ion-padding">
-			<div class="flex flex-col h-screen w-screen">
-				<div class="w-full sm:w-96">
+			<div class="flex flex-col min-h-screen w-full">
+				<div class="w-full sm:max-w-xl sm:mx-auto">
 					<header
 						class="flex flex-row bg-white shadow-sm py-4 px-3 items-center justify-between border-b sticky top-0 z-10"
 					>
 						<div class="flex flex-row items-center">
-							<Button
-								variant="ghost"
-								class="!ps-0 hover:bg-white"
+							<button
+								type="button"
+								class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100"
+								:aria-label="__('Back')"
 								@click="router.back()"
 							>
 								<FeatherIcon name="chevron-left" class="h-5 w-5" />
-							</Button>
+							</button>
 							<h2 class="text-xl font-semibold text-gray-900">{{ __("Profile") }}</h2>
 						</div>
 					</header>
@@ -68,9 +69,40 @@
 							</div>
 						</div>
 
+						<!-- Attendance Device Registration -->
+						<div
+							v-if="deviceStatus?.enabled"
+							data-testid="mob-profile-device-card"
+							class="flex flex-row items-center justify-between gap-3 bg-white rounded p-4 my-2 w-full border border-gray-100"
+						>
+							<div class="flex flex-col gap-1 min-w-0">
+								<div class="flex items-center gap-2">
+									<FeatherIcon name="smartphone" class="h-4 w-4 text-gray-600 shrink-0" />
+									<span class="text-sm font-semibold text-gray-900">{{ __("Attendance Device") }}</span>
+								</div>
+								<div class="flex items-center gap-2">
+									<Badge
+										variant="subtle"
+										:theme="deviceStatus.registered_here ? 'green' : 'orange'"
+										:label="deviceStatus.registered_here ? __('Registered') : __('Not Registered')"
+										size="sm"
+									/>
+								</div>
+							</div>
+							<Button
+								variant="outline"
+								data-testid="mob-profile-register-device-btn"
+								class="min-h-[44px] shrink-0"
+								@click="showDeviceModal = true"
+							>
+								{{ deviceStatus.registered_here ? __("Change device") : __("Register device") }}
+							</Button>
+						</div>
+
 						<!-- Settings -->
 						<div
 							class="flex flex-col gap-5 my-4 w-full"
+							v-if="allowPushNotifications"
 						>
 							<div class="flex flex-col bg-white rounded">
 								<router-link
@@ -98,7 +130,7 @@
 							@click="logout"
 							variant="outline"
 							theme="red"
-							class="w-full shadow py-4 mt-5"
+							class="w-full shadow min-h-[44px] mt-5"
 						>
 							<template #prefix>
 								<FeatherIcon name="log-out" class="w-4" />
@@ -117,14 +149,13 @@
 				:breakpoints="[0, 1]"
 			>
 				<ProfileInfoModal
-					v-if="selectedItem"
 					:title="selectedItem.title"
 					:data="
 						selectedItem.fields.map((field) => {
 							const [label, fieldtype] = getFieldInfo(field)
 							return {
 								fieldname: field,
-								value: getFieldValue(field),
+								value: employeeDoc.doc[field],
 								label: label,
 								fieldtype: fieldtype,
 							}
@@ -133,20 +164,28 @@
 				/>
 			</ion-modal>
 
-	</ion-content>
-</ion-page>
+			<DeviceRegistrationModal
+				v-if="deviceStatus?.enabled"
+				v-model="showDeviceModal"
+				:register-method="registerMethod"
+				@registered="loadDeviceStatus"
+			/>
+		</ion-content>
+	</ion-page>
 </template>
 
 <script setup>
-import { computed, inject, ref, watch, onMounted, onBeforeUnmount } from "vue"
+import { computed, inject, ref, onMounted, onBeforeUnmount } from "vue"
 import { useRouter } from "vue-router"
-import { IonPage, IonContent } from "@ionic/vue"
-import { FeatherIcon, createDocumentResource, createResource, toast } from "frappe-ui"
+import { IonModal, IonPage, IonContent } from "@ionic/vue"
+import { FeatherIcon, Badge, createDocumentResource, createResource, frappeRequest } from "frappe-ui"
 
 import { showErrorAlert } from "@/utils/dialogs"
 import { formatCurrency } from "@/utils/formatters"
 
 import ProfileInfoModal from "@/components/ProfileInfoModal.vue"
+import DeviceRegistrationModal from "@/components/DeviceRegistrationModal.vue"
+import { getExtensionMethod, loadExtensions } from "@/data/extensions"
 
 import { arePushNotificationsEnabled } from "@/data/notifications"
 
@@ -216,6 +255,20 @@ const profileLinks = [
 
 const isInfoModalOpen = ref(false)
 const selectedItem = ref(null)
+const deviceStatus = ref(null)
+const showDeviceModal = ref(false)
+const statusMethod = computed(() => getExtensionMethod("attendance_device", "status_method"))
+const registerMethod = computed(() => getExtensionMethod("attendance_device", "register_method"))
+
+async function loadDeviceStatus() {
+	if (!statusMethod.value || !employee.data?.name) return
+	try {
+		const res = await frappeRequest({ url: `/api/method/${statusMethod.value}` })
+		deviceStatus.value = res?.message ?? res ?? null
+	} catch {
+		deviceStatus.value = null
+	}
+}
 
 const allowPushNotifications = computed(
 	() =>
@@ -244,19 +297,6 @@ const employeeDoc = createDocumentResource({
 	},
 })
 
-const reportsToName = createResource({
-	url: "hrms.api.get_reports_to_employee_name",
-})
-
-watch(
-	() => employeeDoc.doc?.reports_to,
-	(reports_to) => {
-		if (reports_to) {
-			reportsToName.submit({ employee: reports_to })
-		}
-	}
-)
-
 const employeeDocType = createResource({
 	url: "hrms.api.get_doctype_fields",
 	params: { doctype: DOCTYPE },
@@ -270,38 +310,33 @@ const getFieldInfo = (fieldname) => {
 	return [__(field?.label, null, "Employee"), field?.fieldtype]
 }
 
-const getFieldValue = (fieldname) => {
-	if (fieldname === "employee_number" && !employeeDoc.doc[fieldname]) {
-		return employeeDoc.doc["name"]
-	}
-	if (fieldname === "reports_to") {
-		return reportsToName.data || employeeDoc.doc[fieldname]
-	}
-	return employeeDoc.doc[fieldname]
-}
-
 const logout = async () => {
 	try {
 		await session.logout.submit()
 	} catch (e) {
-		const msg = __("An error occurred while attempting to log out!")
+		const msg = "An error occurred while attempting to log out!"
 		console.error(msg, e)
 		showErrorAlert(msg)
 	}
 }
 
+let isUnmounted = false
 
-
-onMounted(() => {
+onMounted(async () => {
 	socket.emit("doctype_subscribe", DOCTYPE)
 	socket.on("list_update", (data) => {
 		if (data.doctype === DOCTYPE && data.name === employee.data.name) {
 			employeeDoc.reload()
 		}
 	})
+	await loadExtensions()
+	if (!isUnmounted) {
+		loadDeviceStatus()
+	}
 })
 
 onBeforeUnmount(() => {
+	isUnmounted = true
 	socket.emit("doctype_unsubscribe", DOCTYPE)
 	socket.off("list_update")
 })

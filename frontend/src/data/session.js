@@ -2,6 +2,7 @@ import { computed, reactive } from "vue"
 import { createResource, call } from "frappe-ui"
 import { userResource } from "./user"
 import { employeeResource } from "./employee"
+import { refreshExtensions } from "./extensions"
 import router from "@/router"
 
 export function sessionUser() {
@@ -13,12 +14,13 @@ export function sessionUser() {
 	return _sessionUser
 }
 
-function handleLogin(response) {
+async function handleLogin(response) {
 	if (response.message === "Logged In") {
 		userResource.reload()
 		employeeResource.reload()
 
 		session.user = sessionUser()
+		await refreshExtensions()
 		router.replace({ path: "/" })
 	}
 }

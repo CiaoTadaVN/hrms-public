@@ -6,7 +6,7 @@
 			>
 				<Button
 					variant="ghost"
-					class="!ps-0 hover:bg-white"
+					class="!pl-0 hover:bg-white"
 					@click="router.back()"
 				>
 					<FeatherIcon name="chevron-left" class="h-5 w-5" />
@@ -33,7 +33,7 @@
 					/>
 
 					<Dropdown
-						class="ms-auto"
+						class="ml-auto"
 						:options="[
 							{
 								label: __('Delete'),
@@ -62,7 +62,7 @@
 						class="px-4 sticky top-0 z-[100] bg-white text-sm font-medium text-center text-gray-500 border-b border-gray-200 dark:text-gray-400 dark:border-gray-700"
 					>
 						<ul class="flex -mb-px overflow-auto hide-scrollbar">
-							<li class="me-2 whitespace-nowrap" v-for="tab in tabs">
+							<li class="mr-2 whitespace-nowrap" v-for="tab in tabs">
 								<button
 									@click="activeTab = tab.name"
 									class="inline-block py-4 px-2 border-b-2 border-transparent rounded-t-lg"
@@ -102,7 +102,7 @@
 									:documentList="field.documentList"
 									:readOnly="isFieldReadOnly(field)"
 									:reqd="Boolean(field.reqd)"
-									:hidden="Boolean(field.hidden)"
+									:hidden="isFieldHidden(field)"
 									:errorMessage="field.error_message"
 									:minDate="field.minDate"
 									:maxDate="field.maxDate"
@@ -143,7 +143,7 @@
 						:documentList="field.documentList"
 						:readOnly="isFieldReadOnly(field)"
 						:reqd="Boolean(field.reqd)"
-						:hidden="Boolean(field.hidden)"
+						:hidden="isFieldHidden(field)"
 						:errorMessage="field.error_message"
 						:minDate="field.minDate"
 						:maxDate="field.maxDate"
@@ -619,6 +619,61 @@ function hasPermission(action) {
 	return docPermissions.data?.permissions[action]
 }
 
+function evalDependsOnTerm(term, doc) {
+	const expr = String(term || "").trim()
+	if (!expr) return true
+	if (expr.startsWith("!")) {
+		const inner = evalDependsOnTerm(expr.slice(1), doc)
+		return inner === null ? null : !inner
+	}
+	const eqStrMatch = expr.match(/^doc\.([A-Za-z0-9_]+)\s*(===|!==|==|!=)\s*(['"])(.*)\3$/)
+	if (eqStrMatch) {
+		const [, key, op, , expected] = eqStrMatch
+		const actual = doc?.[key]
+		const isEqual = String(actual ?? "") === expected
+		return op === "==" || op === "===" ? isEqual : !isEqual
+	}
+	const eqLitMatch = expr.match(/^doc\.([A-Za-z0-9_]+)\s*(===|!==|==|!=)\s*(true|false|-?\d+(?:\.\d+)?)$/)
+	if (eqLitMatch) {
+		const [, key, op, literal] = eqLitMatch
+		const actual = doc?.[key]
+		let isEqual = false
+		if (literal === "true" || literal === "false") {
+			isEqual = Boolean(actual) === (literal === "true")
+		} else {
+			const hasNumber = actual !== "" && actual !== null && actual !== undefined && Number.isFinite(Number(actual))
+			isEqual = hasNumber && Number(actual) === Number(literal)
+		}
+		return op === "==" || op === "===" ? isEqual : !isEqual
+	}
+	const docMatch = expr.match(/^doc\.([A-Za-z0-9_]+)$/)
+	if (docMatch) {
+		return Boolean(doc?.[docMatch[1]])
+	}
+	return null
+}
+
+function evalDependsOn(dependsOn, doc) {
+	if (!dependsOn || typeof dependsOn !== "string") return true
+	const trimmed = dependsOn.trim()
+	if (!trimmed) return true
+	if (!trimmed.startsWith("eval:")) {
+		return Boolean(doc?.[trimmed])
+	}
+	const body = trimmed.slice(5).trim()
+	return body.split("||").some((orPart) =>
+		orPart
+			.split("&&")
+			.every((andPart) => evalDependsOnTerm(andPart, doc) !== false)
+	)
+}
+
+function isFieldHidden(field) {
+	if (field.hidden) return true
+	if (!field.depends_on || field.fieldname === "half_day_date") return false
+	return !evalDependsOn(field.depends_on, formModel.value)
+}
+
 function isFieldReadOnly(field) {
 	return (
 		Boolean(field.read_only)
@@ -636,14 +691,16 @@ function validateMandatoryFields() {
 	const errorFields = props.fields
 		.filter(
 			(field) =>
-				field.reqd && !field.hidden && !formModel.value[field.fieldname]
+				field.reqd && !isFieldHidden(field) && !formModel.value[field.fieldname]
 		)
-		.map((field) => field.label)
+		.map((field) => __(field.label, null, props.doctype))
 
 	if (errorFields.length) {
-		formErrorMessage.value = `${errorFields.join(", ")} ${
-			errorFields.length > 1 ? __("fields are mandatory") : __("field is mandatory")
-		}`
+		const joined = errorFields.join(", ")
+		formErrorMessage.value =
+			errorFields.length > 1
+				? __("{0} fields are mandatory", [joined])
+				: __("{0} field is mandatory", [joined])
 		return false
 	} else {
 		formErrorMessage.value = ""
