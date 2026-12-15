@@ -97,8 +97,14 @@ const isIos = () => {
 const isInStandaloneMode = () =>
 	"standalone" in window.navigator && window.navigator.standalone
 
-// Checks if should display install popup notification:
-if (isIos() && !isInStandaloneMode() && !isDismissed()) {
+// Checks if should display install popup notification (only on Home route):
+const isHomeRoute = () =>
+	typeof window !== "undefined" &&
+	(window.location.pathname === "/hrms" ||
+		window.location.pathname === "/hrms/" ||
+		window.location.pathname === "/hrms/home")
+
+if (isIos() && !isInStandaloneMode() && !isDismissed() && isHomeRoute()) {
 	iosInstallMessage.value = true
 }
 
@@ -110,7 +116,7 @@ function dismissIosPrompt() {
 function onBeforeInstallPrompt(e) {
 	e.preventDefault()
 	deferredPrompt.value = e
-	if (isDismissed()) return
+	if (isDismissed() || !isHomeRoute()) return
 	if (isIos() && !isInStandaloneMode()) {
 		iosInstallMessage.value = true
 	} else {

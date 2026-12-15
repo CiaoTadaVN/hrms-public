@@ -1,7 +1,7 @@
 <template>
 	<BaseLayout>
 		<template #body>
-			<div class="flex flex-col items-center my-7 p-4 gap-6">
+			<div class="flex flex-col items-center my-4 p-4 gap-4">
 				<DeviceRegistrationBanner
 					v-if="showDeviceBanner"
 					@register="showDeviceModal = true"
@@ -90,12 +90,18 @@ const visibleQuickLinks = computed(() => {
 			icon: markRaw(ShiftIcon),
 			featherIcon: "repeat",
 			title: __("Request a Shift"),
-			route: "ShiftRequestFormView",
+			route: "ShiftChangeStandaloneView",
 		},
 		{
 			icon: markRaw(LeaveIcon),
 			title: __("Request Leave"),
 			route: "LeaveApplicationFormView",
+		},
+		{
+			icon: markRaw(AttendanceIcon),
+			featherIcon: "plus-circle",
+			title: __("Request Overtime"),
+			route: "OvertimeRequestFormView",
 		},
 		{
 			icon: markRaw(ExpenseIcon),

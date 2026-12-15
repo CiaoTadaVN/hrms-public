@@ -33,6 +33,11 @@ const routes = [
 		component: () => import("@/views/attendance/ShiftRequestList.vue"),
 	},
 	{
+		name: "ShiftChangeStandaloneView",
+		path: "/shift-change/new",
+		component: () => import("@/views/attendance/ShiftChangeStandaloneView.vue"),
+	},
+	{
 		name: "ShiftRequestFormView",
 		path: "/shift-requests/new",
 		component: () => import("@/views/attendance/ShiftRequestForm.vue"),

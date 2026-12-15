@@ -159,6 +159,7 @@ const props = defineProps({
 	modelValue: { type: Boolean, default: false },
 	date: { type: String, default: "" },
 	shift: { type: Object, default: null },
+	initialMode: { type: String, default: "leave" },
 })
 const emit = defineEmits(["update:modelValue", "submitted"])
 
@@ -166,7 +167,7 @@ const __ = inject("$translate")
 const dayjs = inject("$dayjs")
 const employee = inject("$employee")
 
-const mode = ref("leave")
+const mode = ref(props.initialMode || "leave")
 const leaveType = ref("")
 const hasMakeupShift = ref(false)
 const makeupDate = ref("")
@@ -247,6 +248,7 @@ const formatTime = (t) => String(t || "").split(":").slice(0, 2).join(":")
 const closeSheet = () => emit("update:modelValue", false)
 
 function resetForm() {
+	mode.value = props.initialMode || "leave"
 	leaveType.value = ""
 	hasMakeupShift.value = false
 	makeupDate.value = ""

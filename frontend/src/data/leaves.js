@@ -12,12 +12,13 @@ const transformLeaveData = (data) => {
 }
 
 export const getLeaveDates = (leave) => {
+	const fmt = dayjs.locale() === "vi" ? "DD/MM" : "D MMM"
 	if (leave.from_date == leave.to_date)
-		return dayjs(leave.from_date).format("D MMM")
+		return dayjs(leave.from_date).format(fmt)
 	else
-		return `${dayjs(leave.from_date).format("D MMM")} - ${dayjs(
+		return `${dayjs(leave.from_date).format(fmt)} - ${dayjs(
 			leave.to_date
-		).format("D MMM")}`
+		).format(fmt)}`
 }
 
 export const myLeaves = createResource({

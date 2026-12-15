@@ -179,7 +179,7 @@ const STATUS_FILTERS = [
 	{ value: "Cancelled", slug: "cancelled" },
 ]
 const CREATE_ACTIONS = [
-	{ label: "Request a Shift", route: "ShiftRequestFormView", icon: "repeat", testId: "mob-create-shift-request" },
+	{ label: "Request a Shift", route: "ShiftChangeStandaloneView", icon: "repeat", testId: "mob-create-shift-request" },
 	{ label: "Request Leave", route: "LeaveApplicationFormView", icon: "calendar", testId: "mob-create-leave-application" },
 	{ label: "Attendance Correction", route: "AttendanceCorrectionFormView", icon: "clock", testId: "mob-create-attendance-correction" },
 	{ label: "Request Overtime", route: "OvertimeRequestFormView", icon: "plus-circle", testId: "mob-create-overtime-request" },

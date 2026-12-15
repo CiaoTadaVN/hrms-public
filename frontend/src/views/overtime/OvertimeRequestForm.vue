@@ -29,10 +29,22 @@
 
 				<div class="flex flex-col gap-1.5">
 					<label class="text-sm font-medium text-gray-700">{{ __("Overtime Type") }} *</label>
-					<select v-model="form.overtime_type" data-testid="mob-ot-type" class="w-full rounded border border-gray-300 bg-white px-3 py-2.5 text-sm min-h-[44px]">
+					<select
+						v-if="canAssignOvertime"
+						v-model="form.overtime_type"
+						data-testid="mob-ot-type"
+						class="w-full rounded border border-gray-300 bg-white px-3 py-2.5 text-sm min-h-[44px]"
+					>
 						<option value="Ad hoc">{{ __("Ad hoc") }}</option>
 						<option value="Assigned Overtime">{{ __("Assigned Overtime") }}</option>
 					</select>
+					<div
+						v-else
+						data-testid="mob-ot-type"
+						class="w-full rounded border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-gray-800 min-h-[44px] flex items-center"
+					>
+						{{ __("Ad hoc") }}
+					</div>
 				</div>
 
 				<div v-if="suggestionLoading" class="flex py-6 justify-center" data-testid="mob-ot-suggestion-loading">
@@ -120,7 +132,7 @@ import { useRoute, useRouter } from "vue-router"
 import { IonPage, IonHeader, IonContent } from "@ionic/vue"
 import { ErrorMessage, FeatherIcon, LoadingIndicator, createListResource, frappeRequest } from "frappe-ui"
 import Link from "@/components/Link.vue"
-import { getExtensionMethod, loadExtensions } from "@/data/extensions"
+import { getExtensionMethod, getExtensions, loadExtensions } from "@/data/extensions"
 
 const __ = inject("$translate")
 const dayjs = inject("$dayjs")
@@ -136,6 +148,20 @@ const form = reactive({
 })
 
 const suggestion = ref(null)
+const canAssignOvertime = computed(() => {
+	if (suggestion.value && typeof suggestion.value.can_assign_overtime === "boolean") {
+		return suggestion.value.can_assign_overtime
+	}
+	return Boolean(getExtensions()?.can_assign_overtime)
+})
+
+watch(
+	canAssignOvertime,
+	(allowed) => {
+		if (!allowed) form.overtime_type = "Ad hoc"
+	},
+	{ immediate: true }
+)
 const suggestionLoading = ref(false)
 const suggestionError = ref("")
 const lastFetchKey = ref("")

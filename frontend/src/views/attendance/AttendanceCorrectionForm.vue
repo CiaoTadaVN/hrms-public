@@ -44,7 +44,18 @@
 						</select>
 					</label>
 
-					<div class="flex items-center justify-between gap-3 pt-1 border-t border-gray-100">
+					<label v-if="canSelectWorkBranch" class="flex flex-col gap-1 pt-1 border-t border-gray-100">
+						<span class="text-xs font-semibold text-gray-700">{{ __("Work Branch") }} <span class="text-red-600">*</span></span>
+						<select
+							v-model="selectedWorkBranch"
+							data-testid="mob-correction-work-branch"
+							class="min-h-[44px] w-full rounded-lg border border-gray-300 pl-3 pr-8 text-sm text-gray-900 bg-white truncate"
+							@change="loadContext"
+						>
+							<option v-for="branch in availableBranches" :key="branch" :value="branch">{{ branch }}</option>
+						</select>
+					</label>
+					<div v-else class="flex items-center justify-between gap-3 pt-1 border-t border-gray-100">
 						<span class="text-xs font-medium text-gray-500 whitespace-nowrap shrink-0">{{ __("Work Branch") }}</span>
 						<span data-testid="mob-correction-work-branch" class="text-xs font-semibold text-gray-900 bg-gray-100 px-2.5 py-1 rounded-md truncate max-w-[60%]">
 							{{ context?.work_branch || __("Unassigned") }}
@@ -167,6 +178,7 @@ const router = useRouter()
 
 const attendanceDate = ref(typeof route.query.date === "string" && route.query.date ? route.query.date : dayjs().format("YYYY-MM-DD"))
 const selectedShiftAssignment = ref(typeof route.query.shift_assignment === "string" ? route.query.shift_assignment : "")
+const selectedWorkBranch = ref("")
 const context = ref(null)
 const loadingContext = ref(false)
 const contextError = ref("")
@@ -180,6 +192,10 @@ const submitError = ref("")
 
 const contextMethod = computed(() => getExtensionMethod("mobile_attendance", "correction_context_method"))
 const availableShifts = computed(() => context.value?.available_shifts || [])
+const availableBranches = computed(() => context.value?.available_branches || [])
+const canSelectWorkBranch = computed(
+	() => availableBranches.value.length > 1 && !context.value?.branch_locked_by_shift
+)
 const needsInTime = computed(() => ["Missing In", "Missing Both"].includes(correctionType.value))
 const needsOutTime = computed(() => ["Missing Out", "Missing Both"].includes(correctionType.value))
 const isOutOvernight = computed(() =>
@@ -212,6 +228,7 @@ const goBack = () => (window.history.length > 1 ? router.back() : router.push({ 
 
 function onDateChange() {
 	selectedShiftAssignment.value = ""
+	selectedWorkBranch.value = ""
 	correctedInLocal.value = `${attendanceDate.value}T08:00`
 	correctedOutLocal.value = `${attendanceDate.value}T17:00`
 	loadContext()
@@ -232,10 +249,15 @@ async function loadContext() {
 	try {
 		const res = await frappeRequest({
 			url: `/api/method/${contextMethod.value}`,
-			params: { attendance_date: attendanceDate.value, shift_assignment: selectedShiftAssignment.value || undefined },
+			params: {
+				attendance_date: attendanceDate.value,
+				shift_assignment: selectedShiftAssignment.value || undefined,
+				work_branch: selectedWorkBranch.value || undefined,
+			},
 		})
 		const data = res?.message ?? res ?? null
 		context.value = data
+		if (data?.work_branch) selectedWorkBranch.value = data.work_branch
 		if (data?.shift_assignment && !selectedShiftAssignment.value) selectedShiftAssignment.value = data.shift_assignment
 		const activeShift =
 			(data?.available_shifts || []).find((sa) => sa.name === (selectedShiftAssignment.value || data?.shift_assignment)) ||
@@ -276,6 +298,7 @@ async function submitCorrection() {
 			employee: context.value.employee,
 			attendance_date: attendanceDate.value,
 			shift_assignment: selectedShiftAssignment.value || context.value.shift_assignment || undefined,
+			work_branch: selectedWorkBranch.value || context.value.work_branch || undefined,
 			approver: approver.value,
 			correction_type: correctionType.value,
 			corrected_in_time: needsInTime.value ? toFrappeDatetime(correctedInLocal.value) : null,

@@ -44,9 +44,8 @@
 			<Button
 				id="open-checkin-modal"
 				data-testid="mob-checkin-open-btn"
-				:variant="deviceUnregistered ? 'subtle' : 'solid'"
-				class="mt-4 mb-1 drop-shadow-sm min-h-[44px] py-3 text-base"
-				:class="deviceUnregistered ? 'opacity-60' : ''"
+				variant="solid"
+				class="mt-3 mb-1 drop-shadow-sm min-h-[44px] py-3 text-base"
 				@click="openCheckinModal"
 			>
 				<template #prefix>

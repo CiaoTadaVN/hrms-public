@@ -37,7 +37,7 @@
 					/>
 				</div>
 				<div class="w-full">
-					<router-link :to="{ name: 'ShiftRequestFormView' }" v-slot="{ navigate }">
+					<router-link :to="{ name: 'ShiftChangeStandaloneView' }" v-slot="{ navigate }">
 						<Button @click="navigate" variant="solid" class="w-full py-5 text-base">
 							{{ __("Request a Shift") }}
 						</Button>

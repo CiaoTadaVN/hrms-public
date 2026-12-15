@@ -26,7 +26,7 @@
 			<p class="text-xs text-gray-600 leading-relaxed">
 				{{
 					__(
-						"Register this device and browser with a one-time code from HR before checking in."
+						"Register this device and browser with an 8-character one-time code from your Branch Manager or HR before checking in."
 					)
 				}}
 			</p>
@@ -40,8 +40,8 @@
 				maxlength="8"
 				data-testid="mob-device-code-input"
 				:disabled="submitting || succeeded"
-				:placeholder="__('Enter code from HR')"
-				class="w-full min-h-[44px] px-3 py-2.5 text-lg font-mono tracking-[0.25em] uppercase text-center border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900"
+				:placeholder="__('Enter 8-character code')"
+				class="w-full min-h-[44px] px-3 py-2.5 text-lg font-mono tracking-[0.25em] uppercase placeholder:normal-case placeholder:tracking-normal placeholder:font-sans placeholder:text-sm text-center border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900"
 				@keyup.enter="submitCode"
 			/>
 

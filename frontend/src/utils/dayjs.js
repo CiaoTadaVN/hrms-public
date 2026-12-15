@@ -1,4 +1,5 @@
 import dayjs from "dayjs"
+import "dayjs/locale/vi"
 import updateLocale from "dayjs/plugin/updateLocale"
 import localizedFormat from "dayjs/plugin/localizedFormat"
 import relativeTime from "dayjs/plugin/relativeTime"
@@ -12,5 +13,13 @@ dayjs.extend(relativeTime)
 dayjs.extend(isToday)
 dayjs.extend(isYesterday)
 dayjs.extend(isBetween)
+
+const bootLang =
+	typeof window !== "undefined"
+		? window.frappe?.boot?.lang || document.documentElement?.lang || ""
+		: ""
+if (String(bootLang).toLowerCase().startsWith("vi")) {
+	dayjs.locale("vi")
+}
 
 export default dayjs

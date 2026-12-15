@@ -1,12 +1,16 @@
 <template>
 	<div class="w-full">
 		<TabButtons
+			v-if="showTeamTab"
 			:buttons="TAB_BUTTONS"
 			v-model="activeTab"
 		/>
+		<div v-else class="text-lg font-medium text-gray-900 mb-3">
+			{{ __("My Requests") }}
+		</div>
 		<RequestList v-if="activeTab == 'My Requests'" :items="myRequests" />
 		<RequestList
-			v-else-if="activeTab == 'Team Requests'"
+			v-else-if="showTeamTab && activeTab == 'Team Requests'"
 			:items="teamRequests"
 			:teamRequests="true"
 		/>
@@ -29,11 +33,13 @@ import LeaveRequestItem from "@/components/LeaveRequestItem.vue"
 import ShiftRequestItem from "@/components/ShiftRequestItem.vue"
 
 import { useListUpdate } from "@/composables/realtime"
-import { isModuleHidden } from "@/data/extensions"
+import { getExtensions, isModuleHidden } from "@/data/extensions"
 
+const __ = inject("$translate")
 const activeTab = ref("My Requests")
 const socket = inject("$socket")
 
+const showTeamTab = computed(() => getExtensions()?.can_view_team_requests !== false)
 const TAB_BUTTONS = ["My Requests", "Team Requests"] // __("My Requests"), __("Team Requests")
 
 const myRequests = computed(() =>
