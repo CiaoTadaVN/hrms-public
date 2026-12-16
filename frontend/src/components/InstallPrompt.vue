@@ -20,7 +20,7 @@
 		<div
 			v-if="visibleIosPrompt"
 			role="region"
-			aria-label="PWA Install Prompt"
+			:aria-label="__('Add app to Home Screen')"
 			data-testid="mob-ios-install-prompt"
 			class="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[100] sm:max-w-md sm:mx-auto flex flex-col gap-3 rounded-lg py-4 bg-blue-100 drop-shadow-xl"
 		>
@@ -212,6 +212,7 @@ function handleModalDismiss() {
 }
 
 function syncPromptVisibilityForRoute() {
+	syncModalState()
 	if (!isHome.value) {
 		iosInstallMessage.value = false
 		showDialog.value = false

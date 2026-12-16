@@ -330,7 +330,8 @@ function handleModalDismiss() {
 function isNetworkError(error) {
 	if (typeof navigator !== "undefined" && navigator.onLine === false) return true
 	if (!error) return false
-	if (error?.response) return false
+	if (error?.response || (typeof error?.httpStatus === "number" && error.httpStatus > 0) || error?.exc_type)
+		return false
 	if (error?.status === 0 || error?.httpStatus === 0) return true
 	const raw = [error?.message, error?.exc, error?.statusText]
 		.filter((v) => typeof v === "string")
