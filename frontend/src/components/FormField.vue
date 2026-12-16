@@ -29,6 +29,7 @@
 			v-else-if="props.fieldtype === 'Link'"
 			:doctype="props.options"
 			:modelValue="modelValue"
+			:displayLabel="props.displayLabel"
 			:filters="props.linkFilters"
 			:disabled="isReadOnly"
 			@update:modelValue="(v) => emit('update:modelValue', v)"
@@ -163,6 +164,7 @@ const props = defineProps({
 		default: false,
 	},
 	errorMessage: String,
+	displayLabel: String,
 	minDate: String,
 	maxDate: String,
 	addSectionPadding: {

@@ -1,7 +1,7 @@
 # Copyright (c) 2023, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 import frappe
-from frappe import bold
+from frappe import _, bold
 
 
 class PWANotificationsMixin:
@@ -17,14 +17,20 @@ class PWANotificationsMixin:
 			from_user_name = self._get_user_name(from_user)
 			to_user = self._get_employee_user()
 
-			if from_user == to_user:
+			if not to_user or from_user == to_user:
 				return
 
+			lang = self._get_user_language(to_user)
 			notification = frappe.new_doc("PWA Notification")
 			notification.from_user = from_user
 			notification.to_user = to_user
 
-			notification.message = f"{bold('Your')} {bold(self.doctype)} {self.name} has been {bold(status)} by {bold(from_user_name)}"
+			notification.message = _("Your {0} {1} has been {2} by {3}", lang=lang).format(
+				bold(_(self.doctype, lang=lang)),
+				self.name,
+				bold(_(status, lang=lang, context=self.doctype)),
+				bold(from_user_name or from_user),
+			)
 
 			notification.reference_document_type = self.doctype
 			notification.reference_document_name = self.name
@@ -38,9 +44,12 @@ class PWANotificationsMixin:
 		if not to_user or from_user == to_user:
 			return
 
+		lang = self._get_user_language(to_user)
 		notification = frappe.new_doc("PWA Notification")
-		notification.message = (
-			f"{bold(self.employee_name)} raised a new {bold(self.doctype)} for approval: {self.name}"
+		notification.message = _("{0} raised a new {1} for approval: {2}", lang=lang).format(
+			bold(self.employee_name or self.employee),
+			bold(_(self.doctype, lang=lang)),
+			self.name,
 		)
 		notification.from_user = from_user
 		notification.to_user = to_user
@@ -71,3 +80,11 @@ class PWANotificationsMixin:
 
 	def _get_user_name(self, user) -> str:
 		return frappe.db.get_value("User", user, "full_name", cache=True)
+
+	def _get_user_language(self, user) -> str:
+		return (
+			(frappe.db.get_value("User", user, "language", cache=True) if user else None)
+			or frappe.db.get_single_value("System Settings", "language")
+			or getattr(frappe.local, "lang", None)
+			or "en"
+		)

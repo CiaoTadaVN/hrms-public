@@ -25,12 +25,12 @@
 				class="w-full py-5"
 				:variant="action.variant"
 				:theme="action.theme"
-				@click="applyWorkflow({ workflowAction: action.text })"
+				@click="applyWorkflow({ workflowAction: action.data?.action })"
 			>
 				<template #prefix v-if="action.featherIcon">
 					<FeatherIcon :name="action.featherIcon" class="w-4" />
 				</template>
-				{{ __(action.text, null, props.doc?.doctype) }}
+				{{ action.text }}
 			</Button>
 		</template>
 	</div>
@@ -105,7 +105,7 @@ const getTransitions = async () => {
 }
 
 const showTransitions = () => {
-	if (actions.value?.length > 0) {
+	if (actions.value?.length > 0 && !actions.value.some((a) => a.role === "cancel")) {
 		// always add last action for dismissing the modal
 		actions.value.push({
 			text: __("Dismiss"),
@@ -118,13 +118,20 @@ const showTransitions = () => {
 
 const applyWorkflow = async ({ event = "", workflowAction = "" }) => {
 	const action = workflowAction || event.detail.data?.action
-	if (action) {
-		await props.workflow.applyWorkflow(props.doc, action)
-		modalController.dismiss()
-		emit("workflow-applied")
+	try {
+		if (action) {
+			await props.workflow.applyWorkflow(props.doc, action)
+			if (props.view === "actionSheet") {
+				const topModal = await modalController.getTop()
+				if (topModal) {
+					await modalController.dismiss().catch(() => {})
+				}
+			}
+			emit("workflow-applied")
+		}
+	} finally {
+		showActionSheet.value = false
 	}
-
-	showActionSheet.value = false
 }
 
 onMounted(() => getTransitions())

@@ -104,6 +104,7 @@
 									:reqd="Boolean(field.reqd)"
 									:hidden="isFieldHidden(field)"
 									:errorMessage="field.error_message"
+									:displayLabel="formModel[`${field.fieldname}_name`] || ''"
 									:minDate="field.minDate"
 									:maxDate="field.maxDate"
 									:addSectionPadding="fieldList[0].name !== field.name"
@@ -145,6 +146,7 @@
 						:reqd="Boolean(field.reqd)"
 						:hidden="isFieldHidden(field)"
 						:errorMessage="field.error_message"
+						:displayLabel="formModel[`${field.fieldname}_name`] || ''"
 						:minDate="field.minDate"
 						:maxDate="field.maxDate"
 					/>
@@ -386,6 +388,7 @@ let statusColor = ref("")
 let formErrorMessage = ref("")
 let isFormDirty = ref(false)
 let isFormUpdated = ref(false)
+let isHydrating = ref(false)
 let showDeleteDialog = ref(false)
 let showSubmitDialog = ref(false)
 let showCancelDialog = ref(false)
@@ -415,7 +418,7 @@ const status = computed(() => {
 watch(
 	() => formModel.value,
 	() => {
-		if (!props.id) return
+		if (!props.id || isHydrating.value) return
 
 		if (isFormReady.value && !isFormUpdated.value) {
 			isFormDirty.value = true
@@ -507,6 +510,23 @@ async function uploadAllAttachments(documentType, documentName, attachments) {
 }
 
 // CRUD for doc
+let lastErrorToastText = ""
+let lastErrorToastAt = 0
+
+function showErrorToast(text) {
+	const now = Date.now()
+	if (lastErrorToastText === text && now - lastErrorToastAt < 1000) return
+	lastErrorToastText = text
+	lastErrorToastAt = now
+	toast({
+		title: __("Error"),
+		text,
+		icon: "alert-circle",
+		position: "bottom-center",
+		iconClasses: "text-red-500",
+	})
+}
+
 const docList = createListResource({
 	doctype: props.doctype,
 	insert: {
@@ -526,13 +546,7 @@ const docList = createListResource({
 			})
 		},
 		onError() {
-			toast({
-				title: __("Error"),
-				text: __("Error creating {0}", [__(props.doctype)]),
-				icon: "alert-circle",
-				position: "bottom-center",
-				iconClasses: "text-red-500",
-			})
+			showErrorToast(__("Error creating {0}", [__(props.doctype)]))
 			console.log(`Error creating ${props.doctype}`)
 		},
 	},
@@ -553,13 +567,7 @@ const documentResource = createDocumentResource({
 			})
 		},
 		onError() {
-			toast({
-				title: __("Error"),
-				text: __("Error updating {0}", [__(props.doctype)]),
-				icon: "alert-circle",
-				position: "bottom-center",
-				iconClasses: "text-red-500",
-			})
+			showErrorToast(__("Error updating {0}", [__(props.doctype)]))
 			console.log(`Error updating ${props.doctype}`)
 		},
 	},
@@ -575,13 +583,7 @@ const documentResource = createDocumentResource({
 			})
 		},
 		onError() {
-			toast({
-				title: __("Error"),
-				text: __("Error deleting {0}", [__(props.doctype)]),
-				icon: "alert-circle",
-				position: "bottom-center",
-				iconClasses: "text-red-500",
-			})
+			showErrorToast(__("Error deleting {0}", [__(props.doctype)]))
 			console.log(`Error deleting ${props.doctype}`)
 		},
 	},
@@ -722,7 +724,7 @@ async function handleDocUpdate(action) {
 
 		await documentResource.setValue.submit(params)
 		await documentResource.get.promise
-		resetForm()
+		await resetForm()
 	}
 
 	if (action === "submit") showSubmitDialog.value = false
@@ -757,15 +759,20 @@ function handleDocDelete() {
 
 async function reloadDoc() {
 	await documentResource.reload()
-	resetForm()
+	await resetForm()
 }
 
-function resetForm() {
-	formModel.value = { ...documentResource.doc }
-	nextTick(() => {
+async function resetForm() {
+	isHydrating.value = true
+	try {
+		formModel.value = { ...documentResource.doc }
+		await nextTick()
+		await nextTick()
+	} finally {
 		isFormDirty.value = false
-		isFormUpdated.value = true
-	})
+		isFormUpdated.value = false
+		isHydrating.value = false
+	}
 }
 
 async function setFormattedCurrency() {
@@ -808,17 +815,25 @@ const isFormReady = computed(() => {
 
 onMounted(async () => {
 	if (props.id) {
-		await documentResource.get.promise
-		formModel.value = { ...documentResource.doc }
-		await docPermissions.reload()
-		await permittedWriteFields.reload()
-		await attachedFiles.reload()
-		await setFormattedCurrency()
-
-		// workflow
-		workflow.value = useWorkflow(props.doctype)
-
-		isFormDirty.value = false
+		isHydrating.value = true
+		try {
+			workflow.value = useWorkflow(props.doctype)
+			await documentResource.get.promise
+			formModel.value = { ...documentResource.doc }
+			await Promise.all([
+				docPermissions.reload(),
+				permittedWriteFields.reload(),
+				attachedFiles.reload(),
+				workflow.value.workflowDoc.promise,
+			])
+			await setFormattedCurrency()
+			await nextTick()
+			await nextTick()
+		} finally {
+			isFormDirty.value = false
+			isFormUpdated.value = false
+			isHydrating.value = false
+		}
 	}
 })
 </script>
