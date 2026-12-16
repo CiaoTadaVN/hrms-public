@@ -105,6 +105,8 @@ const succeeded = ref(false)
 const feedbackMessage = ref("")
 const lastSubmittedCode = ref("")
 let closeTimer = null
+let submitSeq = 0
+let isUnmounted = false
 
 const normalizedCode = computed(() =>
 	String(code.value || "")
@@ -120,6 +122,7 @@ const canSubmit = computed(
 watch(
 	() => props.modelValue,
 	(isOpen) => {
+		submitSeq += 1
 		clearCloseTimer()
 		if (isOpen) {
 			code.value = ""
@@ -147,6 +150,8 @@ watch(code, (raw) => {
 })
 
 onBeforeUnmount(() => {
+	isUnmounted = true
+	submitSeq += 1
 	clearCloseTimer()
 })
 
@@ -166,6 +171,7 @@ async function submitCode() {
 	const otp = normalizedCode.value
 	if (!otp || !props.registerMethod || submitting.value || succeeded.value) return
 
+	const seq = ++submitSeq
 	submitting.value = true
 	lastSubmittedCode.value = otp
 	feedbackMessage.value = ""
@@ -176,8 +182,13 @@ async function submitCode() {
 			method: "POST",
 			params: { otp },
 		})
-		const result = res?.message ?? res ?? {}
+		// frappeRequest already unwraps Frappe's top-level { message } envelope.
+		const result = res && typeof res === "object" ? res : {}
 		if (result.ok) {
+			if (!isUnmounted) {
+				emit("registered", result)
+			}
+			if (seq !== submitSeq || isUnmounted) return
 			succeeded.value = true
 			feedbackMessage.value =
 				result.message || __("This device and browser are now registered.")
@@ -188,19 +199,22 @@ async function submitCode() {
 				position: "bottom-center",
 				iconClasses: "text-green-500",
 			})
-			emit("registered", result)
 			closeTimer = setTimeout(() => {
 				closeModal()
 			}, 600)
 		} else {
+			if (seq !== submitSeq || isUnmounted) return
 			feedbackMessage.value =
 				result.message || __("Could not register. Please try again.")
 		}
 	} catch (error) {
+		if (seq !== submitSeq || isUnmounted) return
 		feedbackMessage.value =
 			error?.messages?.[0] || __("Could not connect to the server. Please try again.")
 	} finally {
-		submitting.value = false
+		if (seq === submitSeq && !isUnmounted) {
+			submitting.value = false
+		}
 	}
 }
 </script>
