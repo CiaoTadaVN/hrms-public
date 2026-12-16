@@ -956,6 +956,20 @@ To Time must be after From Time.,Thời gian kết thúc phải sau thời gian 
 You have no notifications,Bạn không có thông báo nào,
 {0} Unread,{0} chưa đọc,
 {0} requests,{0} yêu cầu,
+"Your {0} {1} has been {2} by {3}","{0} {1} của bạn đã được xử lý ({2}) bởi {3}"
+"{0} raised a new {1} for approval: {2}","{0} đã gửi {1} mới cần duyệt: {2}"
+Approved,Đã duyệt,Leave Application
+Rejected,Từ chối,Leave Application
+Approved,Đã duyệt,Shift Request
+Rejected,Từ chối,Shift Request
+Approved,Đã duyệt,Expense Claim
+Rejected,Từ chối,Expense Claim
+Workflow action '{0}' applied successfully,Đã thực hiện thao tác '{0}' thành công
+Error applying workflow action: {0},Lỗi khi thực hiện thao tác: {0}
+{0} field is mandatory,Trường {0} là bắt buộc
+{0} fields are mandatory,Các trường {0} là bắt buộc
+Success,Thành công
+Error,Lỗi
 View List,Xem lịch sử chấm công,
 This request belongs to another employee. Open it in Desk to review or approve.,Yêu cầu này thuộc về nhân viên khác. Mở trên Desk để xem hoặc phê duyệt.,
 Open in Desk,Mở trên Desk,

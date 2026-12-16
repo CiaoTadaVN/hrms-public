@@ -18,7 +18,7 @@
 <script setup>
 import { IonPage, IonContent } from "@ionic/vue"
 import { createResource } from "frappe-ui"
-import { ref, watch, inject } from "vue"
+import { ref, watch, inject, nextTick } from "vue"
 
 import FormView from "@/components/FormView.vue"
 
@@ -81,6 +81,25 @@ const leaveTypes = createResource({
 })
 
 // form scripts
+let isSyncingDoc = false
+let syncGeneration = 0
+watch(
+	() => leaveApplication.value,
+	(doc) => {
+		if (!props.id || !doc?.name) return
+		isSyncingDoc = true
+		const currentGeneration = ++syncGeneration
+		nextTick(() => {
+			nextTick(() => {
+				if (currentGeneration === syncGeneration) {
+					isSyncingDoc = false
+				}
+			})
+		})
+	},
+	{ flush: "sync" }
+)
+
 watch(
 	() => leaveApplication.value.employee,
 	(employee_id) => {
@@ -95,23 +114,29 @@ watch(
 )
 watch(
 	() => leaveApplication.value.leave_type,
-	(leave_type) => setLeaveBalance(leave_type)
+	(leave_type, oldLeaveType) => {
+		if (isSyncingDoc || (props.id && oldLeaveType === undefined)) return
+		setLeaveBalance(leave_type)
+	}
 )
 
 watch(
 	() => leaveApplication.value.half_day,
-	(half_day) => setHalfDayDate(half_day)
+	(half_day, oldHalfDay) => setHalfDayDate(half_day, !(isSyncingDoc || (props.id && oldHalfDay === undefined)))
 )
 
 watch(
-	() => leaveApplication.value.half_day && leaveApplication.value.half_day_date,
-	() => setTotalLeaveDays()
+	() => Boolean(leaveApplication.value.half_day) && (leaveApplication.value.half_day_date || ""),
+	(val, oldVal) => {
+		if (isSyncingDoc || (props.id && oldVal === undefined) || val === oldVal) return
+		setTotalLeaveDays()
+	}
 )
 
 watch(
 	() => leaveApplication.value.from_date,
 	(from_date) => {
-		if (!leaveApplication.value.to_date) {
+		if (!isSyncingDoc && !leaveApplication.value.to_date) {
 			leaveApplication.value.to_date = from_date
 		}
 
@@ -125,20 +150,28 @@ watch(
 
 watch(
 	() => [leaveApplication.value.from_date, leaveApplication.value.to_date],
-	([from_date, to_date]) => {
+	([from_date, to_date], [oldFrom, oldTo]) => {
 		validateDates(from_date, to_date)
 		setHalfDayDateRange()
+		if (isSyncingDoc || (props.id && oldFrom === undefined && oldTo === undefined)) return
 		setTotalLeaveDays()
 	}
 )
 
 watch(
 	() => leaveApplication.value.leave_approver,
-  	(newApprover) => {
-			const approverField = formFields.data.find(f => f.fieldname === "leave_approver")
-			const selected = approverField?.documentList?.find(opt => opt.value === newApprover)
-			leaveApplication.value.leave_approver_name = selected?.label || ""
-  }
+	(newApprover, oldApprover) => {
+		if (isSyncingDoc || (props.id && oldApprover === undefined)) return
+		if (!newApprover) {
+			if (leaveApplication.value.leave_approver_name) {
+				leaveApplication.value.leave_approver_name = ""
+			}
+			return
+		}
+		const approverField = formFields.data?.find((f) => f.fieldname === "leave_approver")
+		const selected = approverField?.documentList?.find((opt) => opt.value === newApprover)
+		leaveApplication.value.leave_approver_name = selected?.label || ""
+	}
 )
 
 // helper functions
@@ -224,7 +257,7 @@ function setLeaveBalance() {
 	leaveBalance.reload()
 }
 
-function setHalfDayDate(half_day) {
+function setHalfDayDate(half_day, updateDate = true) {
 	const half_day_date = formFields.data.find(
 		(field) => field.fieldname === "half_day_date"
 	)
@@ -234,7 +267,9 @@ function setHalfDayDate(half_day) {
 	if (!half_day) return
 
 	if (leaveApplication.value.from_date === leaveApplication.value.to_date) {
-		leaveApplication.value.half_day_date = leaveApplication.value.from_date
+		if (updateDate || !leaveApplication.value.half_day_date) {
+			leaveApplication.value.half_day_date = leaveApplication.value.from_date
+		}
 	} else {
 		setHalfDayDateRange()
 	}
@@ -257,7 +292,7 @@ function setLeaveApprovers(data) {
 		label: approver.full_name || approver.name,
 		value: approver.name,
 	}))
-	if (!leaveApplication.value.leave_approver){
+	if (!props.id && !leaveApplication.value.leave_approver){
 		leaveApplication.value.leave_approver = data?.leave_approver
 		leaveApplication.value.leave_approver_name = data?.leave_approver_name
 	}
