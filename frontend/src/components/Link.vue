@@ -52,6 +52,13 @@ const hasUserChanged = ref(false)
 let loadedDoctype = ""
 let loadedFiltersKey = ""
 
+function formatOptionLabel(title, optionValue) {
+	const cleanTitle = typeof title === "string" ? title.trim() : ""
+	if (!cleanTitle || cleanTitle === optionValue) return optionValue
+	if (optionValue && cleanTitle.endsWith(`: ${optionValue}`)) return cleanTitle
+	return `${cleanTitle} : ${optionValue}`
+}
+
 watch(
 	() => props.displayLabel,
 	() => {
@@ -82,31 +89,51 @@ const options = createResource({
 	method: "POST",
 	transform: (data) => {
 		return (data || []).map((doc) => {
-			const title = doc?.description?.split(",")?.[0]
+			const rawLabel = typeof doc?.label === "string" ? doc.label.trim() : ""
+			const rawDesc = typeof doc?.description === "string" ? doc.description.split(",")?.[0]?.trim() : ""
+			const title =
+				(rawLabel && rawLabel !== doc.value ? rawLabel : "") ||
+				(rawDesc && rawDesc !== doc.value ? rawDesc : "")
 			return {
-				label: title && title !== doc.value ? `${title} : ${doc.value}` : doc.value,
+				label: formatOptionLabel(title, doc.value),
 				value: doc.value,
 			}
 		})
 	},
 })
 
-const mergedOptions = computed(() => {
-	const list = Array.isArray(options.data) ? options.data : []
-	if (!props.modelValue) return list
-	if (list.some((opt) => opt?.value === props.modelValue)) return list
+const fallbackLabel = computed(() => {
+	if (!props.modelValue) return ""
 
 	const cached = selectedLabels.value[props.modelValue]
-	if (cached) {
-		return [{ label: cached, value: props.modelValue }, ...list]
-	}
+	if (cached && cached !== props.modelValue) return cached
 
 	let title = !hasUserChanged.value ? props.displayLabel : ""
 	if (!title && props.doctype === "Employee" && sessionEmployee?.data?.name === props.modelValue) {
 		title = sessionEmployee.data.employee_name || sessionEmployee.data.first_name || ""
 	}
-	const label = title && title !== props.modelValue ? `${title} : ${props.modelValue}` : props.modelValue
-	return [{ label, value: props.modelValue }, ...list]
+	return formatOptionLabel(title, props.modelValue)
+})
+
+const mergedOptions = computed(() => {
+	const list = Array.isArray(options.data) ? options.data : []
+	if (!props.modelValue) return list
+
+	const existingIdx = list.findIndex((opt) => opt?.value === props.modelValue)
+	if (existingIdx !== -1) {
+		const existing = list[existingIdx]
+		if (existing?.label && existing.label !== props.modelValue) {
+			return list
+		}
+		if (fallbackLabel.value && fallbackLabel.value !== props.modelValue) {
+			return list.map((opt, idx) =>
+				idx === existingIdx ? { ...opt, label: fallbackLabel.value } : opt
+			)
+		}
+		return list
+	}
+
+	return [{ label: fallbackLabel.value || props.modelValue, value: props.modelValue }, ...list]
 })
 
 const reloadOptions = (searchTextVal) => {

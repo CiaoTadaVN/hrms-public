@@ -160,7 +160,7 @@
 			<div data-testid="mob-shift-sheet-summary" class="rounded-lg bg-gray-100 px-3 py-2 text-xs text-gray-700 font-medium">
 				{{ summaryLine }}
 			</div>
-			<p v-if="submitError" class="text-xs font-medium text-red-600">{{ submitError }}</p>
+			<p v-if="submitError" class="text-xs font-medium text-red-600 whitespace-pre-line">{{ submitError }}</p>
 
 			<Button variant="solid" data-testid="mob-shift-sheet-submit" class="min-h-[44px] w-full text-sm font-semibold" :loading="submitting" :disabled="submitting || hasDuplicatePending" @click="submitRequest">
 				{{ __("Submit Request") }}
@@ -497,6 +497,35 @@ function buildPayload() {
 	return { doc: { ...doc, custom_request_type: "Change Shift", shift_type: newShiftType.value } }
 }
 
+function formatErrorMessage(err, fallback) {
+	const raw =
+		Array.isArray(err?.messages) && err.messages.length > 0
+			? err.messages
+					.map((m) => (typeof m === "string" ? m : m?.message))
+					.filter(Boolean)
+					.join("\n")
+			: err?.message || ""
+	if (!raw) return fallback
+	const text = String(raw)
+	if (typeof DOMParser !== "undefined") {
+		const parsed = new DOMParser().parseFromString(text, "text/html")
+		parsed.querySelectorAll("script, style, iframe, object, embed").forEach((el) => el.remove())
+		parsed.querySelectorAll("br").forEach((el) => el.replaceWith(parsed.createTextNode("\n")))
+		const plain = (parsed.body?.textContent || "")
+			.replace(/[^\S\n]+/g, " ")
+			.replace(/\n{3,}/g, "\n\n")
+			.trim()
+		return plain || fallback
+	}
+	const plain = text
+		.replace(/<br\s*\/?>/gi, "\n")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/[^\S\n]+/g, " ")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim()
+	return plain || fallback
+}
+
 async function submitRequest() {
 	if (hasDuplicatePending.value || submitting.value) return
 	submitError.value = ""
@@ -510,7 +539,7 @@ async function submitRequest() {
 		closeSheet()
 		emit("submitted")
 	} catch (err) {
-		submitError.value = err?.messages?.[0] || err?.message || __("Request failed.")
+		submitError.value = formatErrorMessage(err, __("Request failed."))
 	} finally {
 		submitting.value = false
 	}

@@ -388,6 +388,7 @@ let statusColor = ref("")
 let formErrorMessage = ref("")
 let isFormDirty = ref(false)
 let isFormUpdated = ref(false)
+let isHydrating = ref(false)
 let showDeleteDialog = ref(false)
 let showSubmitDialog = ref(false)
 let showCancelDialog = ref(false)
@@ -417,7 +418,7 @@ const status = computed(() => {
 watch(
 	() => formModel.value,
 	() => {
-		if (!props.id) return
+		if (!props.id || isHydrating.value) return
 
 		if (isFormReady.value && !isFormUpdated.value) {
 			isFormDirty.value = true
@@ -723,7 +724,7 @@ async function handleDocUpdate(action) {
 
 		await documentResource.setValue.submit(params)
 		await documentResource.get.promise
-		resetForm()
+		await resetForm()
 	}
 
 	if (action === "submit") showSubmitDialog.value = false
@@ -758,15 +759,20 @@ function handleDocDelete() {
 
 async function reloadDoc() {
 	await documentResource.reload()
-	resetForm()
+	await resetForm()
 }
 
-function resetForm() {
-	formModel.value = { ...documentResource.doc }
-	nextTick(() => {
+async function resetForm() {
+	isHydrating.value = true
+	try {
+		formModel.value = { ...documentResource.doc }
+		await nextTick()
+		await nextTick()
+	} finally {
 		isFormDirty.value = false
-		isFormUpdated.value = true
-	})
+		isFormUpdated.value = false
+		isHydrating.value = false
+	}
 }
 
 async function setFormattedCurrency() {
@@ -809,18 +815,25 @@ const isFormReady = computed(() => {
 
 onMounted(async () => {
 	if (props.id) {
-		workflow.value = useWorkflow(props.doctype)
-		await documentResource.get.promise
-		formModel.value = { ...documentResource.doc }
-		await Promise.all([
-			docPermissions.reload(),
-			permittedWriteFields.reload(),
-			attachedFiles.reload(),
-			workflow.value.workflowDoc.promise,
-		])
-		await setFormattedCurrency()
-
-		isFormDirty.value = false
+		isHydrating.value = true
+		try {
+			workflow.value = useWorkflow(props.doctype)
+			await documentResource.get.promise
+			formModel.value = { ...documentResource.doc }
+			await Promise.all([
+				docPermissions.reload(),
+				permittedWriteFields.reload(),
+				attachedFiles.reload(),
+				workflow.value.workflowDoc.promise,
+			])
+			await setFormattedCurrency()
+			await nextTick()
+			await nextTick()
+		} finally {
+			isFormDirty.value = false
+			isFormUpdated.value = false
+			isHydrating.value = false
+		}
 	}
 })
 </script>
