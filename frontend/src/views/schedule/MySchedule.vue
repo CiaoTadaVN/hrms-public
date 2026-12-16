@@ -12,14 +12,30 @@
 					>
 						<FeatherIcon name="chevron-left" class="w-5 h-5" />
 					</button>
-					<h1 class="text-[15px] sm:text-lg font-bold text-gray-900 truncate">{{ __("My Schedule") }}</h1>
+					<div class="inline-flex rounded-lg bg-gray-100 p-0.5 min-w-0" role="tablist">
+						<button
+							type="button"
+							role="tab"
+							aria-selected="true"
+							data-testid="mob-schedule-tab-my"
+							class="min-h-[44px] px-2.5 rounded-md bg-white text-gray-900 shadow-sm text-xs font-semibold whitespace-nowrap"
+						>
+							{{ __("My Schedule") }}
+						</button>
+						<router-link :to="{ name: 'BranchScheduleView' }" v-slot="{ navigate }">
+							<button
+								type="button"
+								role="tab"
+								aria-selected="false"
+								data-testid="mob-schedule-branch-btn"
+								class="min-h-[44px] px-2.5 rounded-md text-gray-600 hover:text-gray-900 text-xs font-semibold whitespace-nowrap"
+								@click="navigate"
+							>
+								{{ __("Branch Schedule") }}
+							</button>
+						</router-link>
+					</div>
 				</div>
-				<router-link :to="{ name: 'BranchScheduleView' }" v-slot="{ navigate }">
-					<Button variant="outline" data-testid="mob-schedule-branch-btn" :aria-label="__('Branch Schedule')" class="min-h-[44px] px-2.5 sm:px-3 text-xs font-semibold shrink-0 whitespace-nowrap" @click="navigate">
-						<span class="hidden sm:inline">{{ __("Branch Schedule") }}</span>
-						<span class="sm:hidden">{{ __("Branch") }}</span>
-					</Button>
-				</router-link>
 			</div>
 		</ion-header>
 
@@ -30,7 +46,10 @@
 						<FeatherIcon name="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
 						<div class="text-xs text-amber-900 leading-relaxed">
 							<div class="font-bold">{{ __("Missing check-out yesterday") }}</div>
-							<div>{{ __("Tap to view yesterday's shift or submit an attendance correction.") }}</div>
+							<div v-if="yesterdayShift">
+								{{ __("Shift {0} ({1} - {2}) is missing a check-out punch.", [yesterdayShift.shift_type, formatTime(yesterdayShift.start_time), formatTime(yesterdayShift.end_time)]) }}
+							</div>
+							<div v-else>{{ __("Tap to view yesterday's shift or submit an attendance correction.") }}</div>
 						</div>
 					</div>
 					<div class="flex items-center gap-2">
@@ -85,10 +104,10 @@
 
 					<div class="flex flex-wrap items-center gap-3 pt-2 border-t border-gray-100 text-[11px] text-gray-600">
 						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-green-800 inline-block"></span>{{ __("Worked") }}</span>
+						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-orange-100 border border-orange-300 inline-block"></span>{{ __("Needs review") }}</span>
+						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-purple-100 border border-purple-300 inline-block"></span>{{ __("On Leave") }}</span>
 						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded border border-dashed border-gray-400 bg-gray-100 inline-block"></span>{{ __("Weekly Off") }}</span>
-						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-blue-100 border border-blue-300 inline-block"></span>{{ __("On Leave") }}</span>
 						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-red-50 border border-red-200 inline-block"></span>{{ __("Holiday") }}</span>
-						<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-50 border border-amber-300 inline-block"></span>{{ __("Today") }}</span>
 					</div>
 				</div>
 
@@ -137,8 +156,16 @@
 								</span>
 							</div>
 							<span class="text-xs text-gray-500 font-mono">{{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}</span>
+							<div v-if="shift.shift_location || shift.branch" class="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-600">
+								<span v-if="shift.shift_location">{{ shift.shift_location }}</span>
+								<span v-if="shift.shift_location && shift.branch">&middot;</span>
+								<span v-if="shift.branch">{{ shift.branch }}</span>
+								<span v-if="shift.is_support" class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-semibold">
+									{{ __("Support") }}
+								</span>
+							</div>
 							<span v-if="shiftPunchMap[shift.name]?.showPunches" data-testid="mob-schedule-shift-punches" class="text-[11px] text-gray-600 font-mono">
-								{{ __("In") }}: {{ shiftPunchMap[shift.name]?.inTime || "--:--" }} &middot; {{ __("Out") }}: {{ shiftPunchMap[shift.name]?.outTime || "--:--" }}
+								{{ __("Shift check-in") }}: {{ shiftPunchMap[shift.name]?.inTime || "--:--" }} &middot; {{ __("Shift check-out") }}: {{ shiftPunchMap[shift.name]?.outTime || "--:--" }}
 							</span>
 						</div>
 						<div class="flex items-center gap-1.5 text-xs font-semibold text-gray-600 shrink-0">
@@ -176,8 +203,10 @@ const shifts = ref([])
 const calendarEvents = ref({})
 const publicHolidayDates = ref(new Set())
 const yesterdayMissingCheckout = ref(false)
+const yesterdayMissingShiftType = ref("")
 const selectedDayCheckins = ref([])
 let dayCheckinReqId = 0
+let shiftsReqId = 0
 
 function normalizeHm(t) {
 	const parts = String(t || "").split(":")
@@ -307,7 +336,15 @@ const calendarDays = computed(() => {
 })
 
 const selectedDayShifts = computed(() => shiftsForDate(selectedDate.value))
-const yesterdayShift = computed(() => shiftsForDate(yesterdayDate)[0] || null)
+const yesterdayShift = computed(() => {
+	const yShifts = shiftsForDate(yesterdayDate)
+	if (!yShifts.length) return null
+	if (yesterdayMissingShiftType.value) {
+		const matched = yShifts.find((s) => s.shift_type === yesterdayMissingShiftType.value)
+		if (matched) return matched
+	}
+	return yShifts[0]
+})
 
 const shiftsForDate = (dateStr) => shifts.value.filter((s) => s.start_date <= dateStr && (!s.end_date || s.end_date >= dateStr))
 const formatTime = (t) => String(t || "").split(":").slice(0, 2).join(":")
@@ -332,8 +369,9 @@ function openShiftSheet(shift) {
 function getDayCellClass(cell) {
 	const ring = cell.date === selectedDate.value ? "ring-2 ring-gray-900 ring-offset-1" : ""
 	if (cell.isWorked) return `bg-green-800 text-white ${ring}`
+	if (cell.event === "Absent") return `bg-orange-100 text-orange-900 border border-orange-300 ${ring}`
 	if (cell.isWeeklyOff) return `border border-dashed border-gray-300 bg-gray-100 text-gray-500 ${ring}`
-	if (cell.event === "On Leave") return `bg-blue-100 text-blue-900 border border-blue-200 ${ring}`
+	if (cell.event === "On Leave") return `bg-purple-100 text-purple-900 border border-purple-200 ${ring}`
 	if (cell.isPublicHoliday) return `bg-red-50 text-red-800 border border-red-200 ${ring}`
 	if (cell.date === todayStr) return `bg-amber-50 text-amber-900 border border-amber-300 ${ring}`
 	return `bg-white text-gray-800 border border-gray-200 ${ring}`
@@ -384,6 +422,7 @@ async function checkYesterdayMissingCheckout() {
 				}
 			}
 		}
+		let missingShift = ""
 		if (openYesterdayIn) {
 			// If an overnight shift from yesterday is still within its shift_actual_end, don't flag yet.
 			const lastYestIn = [...rows]
@@ -391,12 +430,33 @@ async function checkYesterdayMissingCheckout() {
 				.find((r) => dayjs(r.time).format("YYYY-MM-DD") === yesterdayDate && r.log_type === "IN")
 			const stillActiveShift =
 				lastYestIn?.shift_actual_end && dayjs().isBefore(dayjs(lastYestIn.shift_actual_end))
-			if (!stillActiveShift) hasMissing = true
+			if (!stillActiveShift) {
+				hasMissing = true
+				missingShift = lastYestIn?.shift || ""
+			}
 		}
 		yesterdayMissingCheckout.value = hasMissing
+		yesterdayMissingShiftType.value = hasMissing ? missingShift : ""
 	} catch {
 		yesterdayMissingCheckout.value = false
+		yesterdayMissingShiftType.value = ""
 	}
+}
+
+async function loadShifts() {
+	if (!employee.data?.name) return []
+	const myShiftsMethod = getExtensionMethod("mobile_attendance", "my_shifts_method")
+	if (myShiftsMethod) {
+		const fromDate = currentMonth.value.startOf("month").subtract(1, "day").format("YYYY-MM-DD")
+		const toDate = currentMonth.value.endOf("month").add(1, "day").format("YYYY-MM-DD")
+		const res = await frappeRequest({
+			url: `/api/method/${myShiftsMethod}`,
+			params: { from_date: fromDate, to_date: toDate },
+		})
+		return res?.message ?? res ?? []
+	}
+	const res = await frappeRequest({ url: "/api/method/hrms.api.get_shifts", params: { employee: employee.data.name } })
+	return res?.message ?? res ?? []
 }
 
 async function loadAll() {
@@ -404,13 +464,13 @@ async function loadAll() {
 	loading.value = true
 	loadError.value = ""
 	try {
-		const [shiftsRes, holidaysRes] = await Promise.all([
-			frappeRequest({ url: "/api/method/hrms.api.get_shifts", params: { employee: employee.data.name } }),
+		const [loadedShifts, holidaysRes] = await Promise.all([
+			loadShifts(),
 			frappeRequest({ url: "/api/method/hrms.api.get_holidays_for_employee", params: { employee: employee.data.name } }),
 			loadCalendarEvents(),
 			checkYesterdayMissingCheckout(),
 		])
-		shifts.value = shiftsRes?.message ?? shiftsRes ?? []
+		shifts.value = loadedShifts
 		publicHolidayDates.value = new Set((holidaysRes?.message ?? holidaysRes ?? []).map((h) => h.holiday_date))
 		await loadSelectedDayCheckins()
 	} catch (err) {
@@ -421,7 +481,15 @@ async function loadAll() {
 }
 
 let hasMounted = false
-watch(currentMonth, () => loadCalendarEvents().catch(() => {}))
+watch(currentMonth, () => {
+	loadCalendarEvents().catch(() => {})
+	const reqId = ++shiftsReqId
+	loadShifts()
+		.then((rows) => {
+			if (reqId === shiftsReqId) shifts.value = rows
+		})
+		.catch(() => {})
+})
 watch(selectedDate, () => loadSelectedDayCheckins().catch(() => {}))
 onMounted(async () => {
 	await loadExtensions()

@@ -9,6 +9,7 @@
 				:fields="formFields.data"
 				:id="props.id"
 				:showAttachmentView="true"
+				:customInsertMethod="submitLeaveMethod"
 				@validateForm="validateForm"
 			/>
 		</ion-content>
@@ -18,9 +19,15 @@
 <script setup>
 import { IonPage, IonContent } from "@ionic/vue"
 import { createResource } from "frappe-ui"
-import { ref, watch, inject, nextTick } from "vue"
+import { computed, ref, watch, inject, nextTick, onMounted } from "vue"
 
 import FormView from "@/components/FormView.vue"
+import { getExtensionMethod, loadExtensions } from "@/data/extensions"
+
+const submitLeaveMethod = computed(() => getExtensionMethod("mobile_requests", "submit_leave_method") || "")
+onMounted(() => {
+	loadExtensions()
+})
 
 const dayjs = inject("$dayjs")
 const __ = inject("$translate")
