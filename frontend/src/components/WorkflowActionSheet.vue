@@ -121,7 +121,12 @@ const applyWorkflow = async ({ event = "", workflowAction = "" }) => {
 	try {
 		if (action) {
 			await props.workflow.applyWorkflow(props.doc, action)
-			modalController.dismiss()
+			if (props.view === "actionSheet") {
+				const topModal = await modalController.getTop()
+				if (topModal) {
+					await modalController.dismiss().catch(() => {})
+				}
+			}
 			emit("workflow-applied")
 		}
 	} finally {

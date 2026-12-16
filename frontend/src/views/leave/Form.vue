@@ -82,13 +82,19 @@ const leaveTypes = createResource({
 
 // form scripts
 let isSyncingDoc = false
+let syncGeneration = 0
 watch(
 	() => leaveApplication.value,
 	(doc) => {
 		if (!props.id || !doc?.name) return
 		isSyncingDoc = true
+		const currentGeneration = ++syncGeneration
 		nextTick(() => {
-			isSyncingDoc = false
+			nextTick(() => {
+				if (currentGeneration === syncGeneration) {
+					isSyncingDoc = false
+				}
+			})
 		})
 	},
 	{ flush: "sync" }
