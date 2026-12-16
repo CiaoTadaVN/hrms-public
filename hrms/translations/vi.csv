@@ -993,3 +993,9 @@ Needs review,Cần kiểm tra
 Include other branches,Bao gồm chi nhánh khác
 Cross-branch shift swap requires approval from both branch managers (2 steps).,Đổi ca liên chi nhánh cần cả 2 quản lý chi nhánh duyệt (2 bước).
 No requests found.,Không có yêu cầu nào.
+"No internet connection. Check-in/out has not been recorded, please try again.","Không có kết nối mạng, chưa ghi nhận chấm công — vui lòng thử lại."
+Add app to Home Screen,Thêm ứng dụng vào Màn hình chính
+Add to Home Screen,Thêm vào Màn hình chính
+Tap,Chạm
+"and then ""Add to Home Screen""","rồi chọn ""Thêm vào MH chính"""
+Close,Đóng
