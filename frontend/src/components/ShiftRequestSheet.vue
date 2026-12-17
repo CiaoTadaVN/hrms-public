@@ -166,6 +166,7 @@
 					variant="outline"
 					data-testid="mob-shift-sheet-footer-close"
 					class="min-h-[44px] flex-1 text-sm font-semibold"
+					:disabled="submitting"
 					@click="closeSheet"
 				>
 					{{ __("Close") }}
