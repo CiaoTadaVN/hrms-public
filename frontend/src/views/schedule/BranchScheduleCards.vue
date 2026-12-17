@@ -6,13 +6,35 @@
 					<button
 						type="button"
 						data-testid="mob-branch-back-btn"
-						class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100"
+						class="min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-lg text-gray-700 hover:bg-gray-100"
 						:aria-label="__('Back')"
 						@click="goBack"
 					>
 						<FeatherIcon name="chevron-left" class="w-5 h-5" />
 					</button>
-					<h1 class="text-lg font-bold text-gray-900 truncate">{{ __("Branch Schedule") }}</h1>
+					<div class="inline-flex rounded-lg bg-gray-100 p-0.5 min-w-0" role="tablist">
+						<router-link :to="{ name: 'MyScheduleView' }" v-slot="{ navigate }">
+							<button
+								type="button"
+								role="tab"
+								aria-selected="false"
+								data-testid="mob-branch-tab-my"
+								class="min-h-[44px] px-2.5 rounded-md text-gray-600 hover:text-gray-900 text-xs font-semibold whitespace-nowrap"
+								@click="navigate"
+							>
+								{{ __("My Schedule") }}
+							</button>
+						</router-link>
+						<button
+							type="button"
+							role="tab"
+							aria-selected="true"
+							data-testid="mob-branch-tab-branch"
+							class="min-h-[44px] px-2.5 rounded-md bg-white text-gray-900 shadow-sm text-xs font-semibold whitespace-nowrap"
+						>
+							{{ __("Branch Schedule") }}
+						</button>
+					</div>
 				</div>
 				<Badge
 					v-if="scheduleData?.total_employees !== undefined"
@@ -143,11 +165,26 @@
 								v-for="emp in card.employees || []"
 								:key="emp.assignment"
 								class="px-3.5 py-3 flex items-center justify-between gap-2 min-w-0"
+								:class="isCurrentEmployee(emp) ? 'bg-green-50/70' : ''"
 							>
 								<div class="flex flex-col min-w-0">
-									<span class="text-sm font-medium text-gray-900 truncate">
-										{{ emp.employee_name || emp.employee }}
-									</span>
+									<div class="flex items-center gap-1.5 min-w-0">
+										<span
+											class="text-sm truncate"
+											:class="isCurrentEmployee(emp) ? 'font-semibold text-gray-900' : 'font-medium text-gray-900'"
+										>
+											{{ emp.employee_name || emp.employee }}
+										</span>
+										<Badge
+											v-if="isCurrentEmployee(emp)"
+											data-testid="mob-branch-self-badge"
+											variant="subtle"
+											theme="green"
+											:label="__('(You)')"
+											size="sm"
+											class="shrink-0"
+										/>
+									</div>
 									<span
 										v-if="emp.designation || emp.shift_location"
 										class="text-xs text-gray-500 truncate"
@@ -157,10 +194,12 @@
 								</div>
 								<Badge
 									v-if="emp.is_support"
+									data-testid="mob-branch-support-badge"
 									variant="subtle"
 									theme="orange"
-									:label="__('Support')"
+									:label="emp.home_branch ? __('Support from {0}', [emp.home_branch]) : __('Support')"
 									size="sm"
+									class="shrink-0"
 								/>
 							</div>
 						</div>
@@ -195,6 +234,10 @@ const branchScheduleMethod = computed(() =>
 	getExtensionMethod("mobile_attendance", "branch_schedule_method")
 )
 const shifts = computed(() => scheduleData.value?.shifts || [])
+
+function isCurrentEmployee(emp) {
+	return Boolean(emp?.employee && employee.data?.name && emp.employee === employee.data.name)
+}
 
 function formatTime(t) {
 	return String(t || "").split(":").slice(0, 2).join(":")

@@ -69,7 +69,7 @@
 							</div>
 						</div>
 
-						<div v-if="effectiveDoctype === 'Inno Attendance Correction' && (createdCheckins.length > 0 || normalizedStatus === 'Approved')" class="pt-2 border-t flex flex-col gap-2 text-sm" data-testid="mob-request-detail-created-checkins">
+						<div v-if="effectiveDoctype === 'Inno Attendance Correction' && normalizedStatus !== 'Cancelled' && (createdCheckins.length > 0 || normalizedStatus === 'Approved')" class="pt-2 border-t flex flex-col gap-2 text-sm" data-testid="mob-request-detail-created-checkins">
 							<span class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ __("Recorded Check-ins") }}</span>
 							<div v-if="createdCheckins.length > 0" class="flex flex-col gap-1.5">
 								<div
@@ -101,7 +101,29 @@
 
 					<div v-if="rejectionReason" class="bg-red-50 border border-red-200 rounded-lg p-3.5 flex flex-col gap-1" data-testid="mob-request-detail-rejection">
 						<span class="text-xs font-semibold text-red-700">{{ __("Rejection Reason") }}</span>
-						<p class="text-sm text-red-800 whitespace-pre-line">{{ rejectionReason }}</p>
+						<p class="text-sm text-red-800 whitespace-pre-line">{{ decodeText(rejectionReason) }}</p>
+					</div>
+
+					<div v-if="normalizedStatus === 'Cancelled' && cancellationReason" class="bg-gray-100 border border-gray-300 rounded-lg p-3.5 flex flex-col gap-1" data-testid="mob-request-detail-cancellation">
+						<span class="text-xs font-semibold text-gray-800">{{ __("Cancellation Reason") }}</span>
+						<p class="text-sm text-gray-900 whitespace-pre-line">{{ decodeText(cancellationReason) }}</p>
+						<span v-if="cancelledByDisplay" class="text-xs text-gray-500 mt-1">
+							{{ __("Cancelled by {0}", [cancelledByDisplay]) }}
+							<template v-if="doc.cancelled_at"> &middot; {{ formatDateTime(doc.cancelled_at) }}</template>
+						</span>
+					</div>
+
+					<div v-if="canSubmitDraft" class="flex flex-col gap-2 pt-2">
+						<ErrorMessage :message="submitDraftError" data-testid="mob-request-submit-draft-error" />
+						<Button
+							variant="solid"
+							class="w-full py-5 min-h-[44px]"
+							data-testid="mob-request-submit-draft-btn"
+							:loading="submittingDraft"
+							@click="submitDraft"
+						>
+							{{ __("Submit for Approval") }}
+						</Button>
 					</div>
 
 					<div v-if="adjustmentNote" class="bg-amber-50 border border-amber-200 rounded-lg p-3.5 flex flex-col gap-1" data-testid="mob-request-detail-adjustment">
@@ -109,8 +131,8 @@
 						<p class="text-sm text-amber-900 whitespace-pre-line">{{ adjustmentNote }}</p>
 					</div>
 
+					<ErrorMessage :message="cancelError" data-testid="mob-request-cancel-error" />
 					<div v-if="canCancel" class="flex flex-col gap-2 pt-2">
-						<ErrorMessage :message="cancelError" data-testid="mob-request-cancel-error" />
 						<Button
 							variant="subtle"
 							theme="red"
@@ -152,7 +174,7 @@
 import { computed, inject, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { IonPage, IonHeader, IonContent } from "@ionic/vue"
-import { Badge, Dialog, ErrorMessage, FeatherIcon, LoadingIndicator, frappeRequest } from "frappe-ui"
+import { Badge, Dialog, ErrorMessage, FeatherIcon, LoadingIndicator, frappeRequest, toast } from "frappe-ui"
 import { getExtensionMethod, loadExtensions } from "@/data/extensions"
 
 const props = defineProps({
@@ -171,7 +193,15 @@ const errorMessage = ref("")
 const permissionDenied = ref(false)
 const showCancelDialog = ref(false)
 const cancelling = ref(false)
+const submittingDraft = ref(false)
 const cancelError = ref("")
+const submitDraftError = ref("")
+
+const decodeText = (val) =>
+	String(val || "")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&amp;/g, "&")
 
 const translateStatus = (status) =>
 	status === "Approved" ? __(status, null, "Leave Application") : __(status)
@@ -189,7 +219,8 @@ const normalizedStatus = computed(() => {
 	if (!d) return "Pending"
 	const raw = d.normalized_status || d.approval_status || d.status || ""
 	if (d.docstatus === 2 || raw === "Cancelled") return "Cancelled"
-	if (["Draft", "Open"].includes(raw) || (d.docstatus === 0 && !raw)) return "Pending"
+	if (raw === "Draft") return "Draft"
+	if (raw === "Open" || (d.docstatus === 0 && !raw)) return "Pending"
 	return raw || "Pending"
 })
 
@@ -198,6 +229,9 @@ const canCancel = computed(() => {
 	if (typeof doc.value.can_cancel === "boolean") return doc.value.can_cancel
 	return normalizedStatus.value === "Pending"
 })
+const canSubmitDraft = computed(() => Boolean(doc.value?.can_submit_draft))
+const cancellationReason = computed(() => doc.value?.cancellation_reason || "")
+const cancelledByDisplay = computed(() => doc.value?.cancelled_by_name || doc.value?.cancelled_by || "")
 
 const approverDisplay = computed(
 	() => doc.value?.approver_name || doc.value?.approver || doc.value?.leave_approver_name || doc.value?.leave_approver || ""
@@ -231,8 +265,51 @@ const goBack = () => (window.history.length > 1 ? router.back() : router.push({ 
 function statusTheme(status) {
 	if (status === "Approved") return "green"
 	if (status === "Rejected") return "red"
-	if (status === "Cancelled") return "gray"
+	if (status === "Cancelled" || status === "Draft") return "gray"
 	return "orange"
+}
+
+async function submitDraft() {
+	if (submittingDraft.value) return
+	if (!doc.value?.name) return
+	await loadExtensions()
+	const method = getExtensionMethod("mobile_requests", "submit_draft_leave_method")
+	if (!method) {
+		submitDraftError.value = __("Service is not configured.")
+		return
+	}
+	submittingDraft.value = true
+	submitDraftError.value = ""
+	try {
+		const res = await frappeRequest({
+			url: `/api/method/${method}`,
+			method: "POST",
+			params: { name: doc.value.name },
+		})
+		const payload = res?.message ?? res ?? {}
+		if (payload && payload.submitted === false) {
+			toast({
+				title: __("Saved as Draft"),
+				text: __("Leave saved as Draft because your account lacks submission permission. Contact HR."),
+				icon: "alert-circle",
+				position: "bottom-center",
+				iconClasses: "text-amber-500",
+			})
+		} else {
+			toast({
+				title: __("Success"),
+				text: __("Request submitted."),
+				icon: "check-circle",
+				position: "bottom-center",
+				iconClasses: "text-green-500",
+			})
+		}
+		await fetchDetail()
+	} catch (err) {
+		submitDraftError.value = extractError(err, __("Request failed."))
+	} finally {
+		submittingDraft.value = false
+	}
 }
 
 const createdCheckins = computed(() => {
@@ -252,6 +329,17 @@ const detailRows = computed(() => {
 		]
 		if (d.custom_source_branch) rows.push({ label: "Branch", value: d.custom_source_branch })
 		if (d.custom_target_branch) rows.push({ label: "Target Branch", value: d.custom_target_branch })
+		if (
+			Number(d.total_branches) === 2 &&
+			normalizedStatus.value !== "Rejected" &&
+			normalizedStatus.value !== "Cancelled"
+		) {
+			rows.push({
+				label: "Approval Progress",
+				value: __("{0}/{1} branches approved", [Number(d.approved_branches || 0), 2]),
+				testId: "mob-request-branch-progress",
+			})
+		}
 		return rows
 	}
 	if (dt === "Leave Application") {

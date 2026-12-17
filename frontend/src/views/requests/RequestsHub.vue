@@ -108,8 +108,14 @@
 						<p v-if="item.reason || item.description" class="text-xs text-gray-600 line-clamp-1">
 							{{ item.reason || item.description }}
 						</p>
+						<p v-if="Number(item.total_branches) === 2 && normalizedStatus(item) !== 'Rejected' && normalizedStatus(item) !== 'Cancelled'" class="text-xs text-blue-700 font-medium" data-testid="mob-request-branch-progress">
+							{{ __("{0}/{1} branches approved", [Number(item.approved_branches || 0), 2]) }}
+						</p>
 						<p v-if="normalizedStatus(item) === 'Rejected' && item.rejection_reason" class="text-xs text-red-600 line-clamp-1">
-							{{ item.rejection_reason }}
+							{{ decodeText(item.rejection_reason) }}
+						</p>
+						<p v-if="normalizedStatus(item) === 'Cancelled' && item.details?.cancellation_reason" class="text-xs text-gray-600 line-clamp-1">
+							{{ __("Cancellation Reason") }}: {{ decodeText(item.details.cancellation_reason) }}
 						</p>
 					</button>
 
@@ -207,9 +213,16 @@ const goBack = () => (window.history.length > 1 ? router.back() : router.push({ 
 const formatDate = (d) => (d ? dayjs(d).format("DD/MM/YYYY") : "")
 const extractError = (err, fallback) => err?.messages?.[0] || err?.message || fallback
 
+const decodeText = (val) =>
+	String(val || "")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&amp;/g, "&")
+
 function normalizedStatus(item) {
 	const raw = item?.normalized_status || item?.approval_status || item?.status || ""
-	if (["Draft", "Open"].includes(raw) || (item?.docstatus === 0 && !raw)) return "Pending"
+	if (raw === "Draft") return "Draft"
+	if (raw === "Open" || (item?.docstatus === 0 && !raw)) return "Pending"
 	return raw || "Pending"
 }
 
@@ -221,7 +234,7 @@ function translateStatus(status) {
 function statusTheme(status) {
 	if (status === "Approved") return "green"
 	if (status === "Rejected") return "red"
-	if (status === "Cancelled") return "gray"
+	if (status === "Cancelled" || status === "Draft") return "gray"
 	return "orange"
 }
 

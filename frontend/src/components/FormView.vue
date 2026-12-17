@@ -206,7 +206,7 @@
 					@click="formButton === 'Save' ? saveForm() : submitOrCancelForm()"
 					:variant="formButton === 'Cancel' ? 'subtle' : 'solid'"
 					:loading="
-						docList.insert.loading || documentResource?.setValue?.loading
+						docList.insert.loading || documentResource?.setValue?.loading || customInserting
 					"
 				>
 					{{ __(formButton) }}
@@ -322,6 +322,7 @@ import {
 	createDocumentResource,
 	toast,
 	createResource,
+	frappeRequest,
 	Dropdown,
 	Dialog,
 	LoadingIndicator,
@@ -352,6 +353,11 @@ const props = defineProps({
 	fields: {
 		type: Array,
 		required: true,
+	},
+	customInsertMethod: {
+		type: String,
+		required: false,
+		default: "",
 	},
 	id: {
 		type: String,
@@ -684,9 +690,47 @@ function isFieldReadOnly(field) {
 	)
 }
 
-function handleDocInsert() {
+const customInserting = ref(false)
+
+async function handleDocInsert() {
 	if (!validateMandatoryFields()) return
-	docList.insert.submit(formModel.value)
+	if (!props.customInsertMethod) {
+		docList.insert.submit(formModel.value)
+		return
+	}
+	if (customInserting.value) return
+	customInserting.value = true
+	formErrorMessage.value = ""
+	try {
+		const res = await frappeRequest({
+			url: `/api/method/${props.customInsertMethod}`,
+			method: "POST",
+			params: { doc: JSON.stringify(formModel.value) },
+		})
+		const data = res?.message ?? res ?? {}
+		const submitted = data?.submitted !== false
+		toast({
+			title: submitted ? __("Success") : __("Saved as Draft"),
+			text: submitted
+				? __("{0} created successfully!", [__(props.doctype)])
+				: __("Leave saved as Draft because your account lacks submission permission. Contact HR."),
+			icon: submitted ? "check-circle" : "alert-circle",
+			position: "bottom-center",
+			iconClasses: submitted ? "text-green-500" : "text-amber-500",
+		})
+		if (data?.name) {
+			await uploadAllAttachments(props.doctype, data.name, fileAttachments.value)
+			router.replace({
+				name: `${props.doctype.replace(/\s+/g, "")}DetailView`,
+				params: { id: data.name },
+			})
+		}
+	} catch (err) {
+		formErrorMessage.value = err?.messages?.[0] || err?.message || __("Error creating {0}", [__(props.doctype)])
+		showErrorToast(formErrorMessage.value)
+	} finally {
+		customInserting.value = false
+	}
 }
 
 function validateMandatoryFields() {

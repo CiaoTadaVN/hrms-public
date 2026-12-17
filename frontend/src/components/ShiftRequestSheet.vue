@@ -70,20 +70,25 @@
 
 			<template v-else-if="mode === 'swap'">
 				<label class="flex flex-col gap-1">
+					<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Date") }}</span>
+					<input v-model="targetDate" type="date" data-testid="mob-shift-sheet-target-date" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white" />
+				</label>
+
+				<div class="flex flex-col gap-1">
 					<span class="text-xs font-semibold text-gray-700">{{ __("Colleague") }} <span class="text-red-600">*</span></span>
 					<input
 						v-model="colleagueSearch"
 						type="search"
 						data-testid="mob-shift-sheet-colleague-search"
 						:placeholder="__('Search colleague...')"
-						class="min-h-[40px] rounded-lg border border-gray-300 px-3 text-sm bg-white"
+						class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white"
 					/>
-					<label class="flex items-center gap-2 text-xs text-gray-700 py-0.5 cursor-pointer">
+					<label class="flex items-center gap-2 text-xs text-gray-700 min-h-[44px] cursor-pointer">
 						<input
 							v-model="includeOtherBranches"
 							type="checkbox"
 							data-testid="mob-shift-sheet-include-other-branches"
-							class="rounded border-gray-300"
+							class="w-4 h-4 rounded border-gray-300"
 						/>
 						<span>{{ __("Include other branches") }}</span>
 					</label>
@@ -93,7 +98,7 @@
 							{{ includeOtherBranches && emp.branch ? `${emp.employee_name || emp.name} (${emp.branch})` : emp.employee_name || emp.name }}
 						</option>
 					</select>
-				</label>
+				</div>
 
 				<p
 					v-if="isCrossBranchSwap"
@@ -103,19 +108,13 @@
 					{{ __("Cross-branch shift swap requires approval from both branch managers (2 steps).") }}
 				</p>
 
-				<div class="grid grid-cols-2 gap-2">
-					<label class="flex flex-col gap-1">
-						<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Date") }}</span>
-						<input v-model="targetDate" type="date" data-testid="mob-shift-sheet-target-date" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white" />
-					</label>
-					<label class="flex flex-col gap-1">
-						<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Shift") }} <span class="text-red-600">*</span></span>
-						<select v-model="targetAssignment" data-testid="mob-shift-sheet-target-shift" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white">
-							<option value="">{{ __("Select shift") }}</option>
-							<option v-for="sa in targetShifts" :key="sa.name" :value="sa.name">{{ sa.shift_type }}</option>
-						</select>
-					</label>
-				</div>
+				<label class="flex flex-col gap-1">
+					<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Shift") }} <span class="text-red-600">*</span></span>
+					<select v-model="targetAssignment" data-testid="mob-shift-sheet-target-shift" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white">
+						<option value="">{{ __("Select shift") }}</option>
+						<option v-for="sa in targetShifts" :key="sa.name" :value="sa.name">{{ sa.shift_type }}</option>
+					</select>
+				</label>
 				<p v-if="targetEmployee && !loadingTargetShifts && targetShifts.length === 0" data-testid="mob-shift-sheet-empty-colleague-shift" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
 					{{ __("This colleague has no scheduled shift on the selected date.") }}
 				</p>
@@ -157,14 +156,32 @@
 				<textarea v-model="reason" rows="2" data-testid="mob-shift-sheet-reason" :placeholder="__('Enter reason...')" class="w-full rounded-lg border border-gray-300 p-2.5 text-sm bg-white"></textarea>
 			</label>
 
-			<div data-testid="mob-shift-sheet-summary" class="rounded-lg bg-gray-100 px-3 py-2 text-xs text-gray-700 font-medium">
+			<div data-testid="mob-shift-sheet-summary" class="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2.5 text-xs text-blue-950 font-medium leading-relaxed">
 				{{ summaryLine }}
 			</div>
 			<p v-if="submitError" class="text-xs font-medium text-red-600 whitespace-pre-line">{{ submitError }}</p>
 
-			<Button variant="solid" data-testid="mob-shift-sheet-submit" class="min-h-[44px] w-full text-sm font-semibold" :loading="submitting" :disabled="submitting || hasDuplicatePending" @click="submitRequest">
-				{{ __("Submit Request") }}
-			</Button>
+			<div class="flex items-center gap-2 pt-1">
+				<Button
+					variant="outline"
+					data-testid="mob-shift-sheet-footer-close"
+					class="min-h-[44px] flex-1 text-sm font-semibold"
+					:disabled="submitting"
+					@click="closeSheet"
+				>
+					{{ __("Close") }}
+				</Button>
+				<Button
+					variant="solid"
+					data-testid="mob-shift-sheet-submit"
+					class="min-h-[44px] flex-1 text-sm font-semibold !bg-[#00873a] hover:!bg-[#006d2e] !text-white disabled:opacity-50"
+					:loading="submitting"
+					:disabled="submitting || hasDuplicatePending"
+					@click="submitRequest"
+				>
+					{{ __("Submit Request") }}
+				</Button>
+			</div>
 		</div>
 	</div>
 </template>
@@ -244,33 +261,81 @@ const availableChangeShiftTypes = computed(() => shiftTypeOptions.value.filter((
 const hasDuplicatePending = computed(() => (mode.value === "leave" ? pendingLeaveExists.value : pendingShiftExists.value))
 const isCrossBranchSwap = computed(() => {
 	if (mode.value !== "swap" || !targetEmployee.value) return false
-	const ownBranch = props.shift?.custom_work_branch || employee.data?.branch || ""
+	// The server asks for two approvals when the two employees' own branches differ, wherever the shift is worked.
+	const ownBranch = employee.data?.branch || ""
 	if (!ownBranch) return false
 	const selectedCol = colleagueOptions.value.find((e) => e.name === targetEmployee.value)
-	const selectedSa = targetShifts.value.find((sa) => sa.name === targetAssignment.value)
-	const otherBranch = selectedSa?.custom_work_branch || selectedCol?.branch || ""
+	const otherBranch = selectedCol?.branch || ""
 	return Boolean(otherBranch && otherBranch !== ownBranch)
 })
 
 const summaryLine = computed(() => {
+	const meName = employee.data?.employee_name || employee.data?.name || __("You")
 	const d = props.date ? dayjs(props.date).format("DD/MM/YYYY") : ""
-	const st = props.shift?.shift_type || ""
+	const st = props.shift?.shift_type || __("Shift")
+	const ownBranch = props.shift?.branch || props.shift?.custom_work_branch || employee.data?.branch || ""
+	const selectedApprover = activeApprovers.value.find((a) => a.name === approver.value)
+	const approverLabel = selectedApprover
+		? selectedApprover.full_name || selectedApprover.name
+		: ownBranch
+			? __("Branch manager of {0}", [ownBranch])
+			: __("Branch manager")
+
 	if (mode.value === "leave") {
-		const leaveLabel = leaveType.value ? __(leaveType.value, null, "Leave Type") : st
-		const base = __("Request leave on {0} ({1})", [d, leaveLabel])
-		return hasMakeupShift.value && makeupDate.value
-			? `${base} · ${__("Makeup")}: ${dayjs(makeupDate.value).format("DD/MM")} ${makeupShiftType.value}`
-			: base
+		const leaveLabel = leaveType.value ? __(leaveType.value, null, "Leave Type") : __("Leave")
+		if (hasMakeupShift.value && makeupDate.value) {
+			return __(
+				"{0} requests {1} for shift {2} on {3} with makeup shift {4} on {5}, sent to {6} for approval.",
+				[
+					meName,
+					leaveLabel,
+					st,
+					d,
+					makeupShiftType.value || "...",
+					dayjs(makeupDate.value).format("DD/MM/YYYY"),
+					approverLabel,
+				]
+			)
+		}
+		return __("{0} requests {1} for shift {2} on {3}, sent to {4} for approval.", [
+			meName,
+			leaveLabel,
+			st,
+			d,
+			approverLabel,
+		])
 	}
 	if (mode.value === "swap") {
 		const col = colleagueOptions.value.find((e) => e.name === targetEmployee.value)
-		return __("Swap {0} ({1}) with {2}", [st, d, col?.employee_name || targetEmployee.value || "..."])
+		const colShift = targetShifts.value.find((s) => s.name === targetAssignment.value)
+		const colDate = targetDate.value ? dayjs(targetDate.value).format("DD/MM/YYYY") : d
+		return __("{0} requests to swap shift {1} ({2}) with {3}'s shift {4} ({5}), sent to {6} for approval.", [
+			meName,
+			st,
+			d,
+			col?.employee_name || targetEmployee.value || "...",
+			colShift?.shift_type || "...",
+			colDate,
+			approverLabel,
+		])
 	}
 	if (mode.value === "handover") {
 		const col = freeColleagues.value.find((e) => e.name === targetEmployee.value)
-		return __("Handover {0} ({1}) to {2}", [st, d, col?.employee_name || targetEmployee.value || "..."])
+		return __("{0} requests to hand over shift {1} on {2} to {3}, sent to {4} for approval.", [
+			meName,
+			st,
+			d,
+			col?.employee_name || targetEmployee.value || "...",
+			approverLabel,
+		])
 	}
-	return __("Change {0} to {1} on {2}", [st, newShiftType.value || "...", d])
+	return __("{0} requests to change shift {1} on {2} to {3}, sent to {4} for approval.", [
+		meName,
+		st,
+		d,
+		newShiftType.value || "...",
+		approverLabel,
+	])
 })
 
 const formatTime = (t) => String(t || "").split(":").slice(0, 2).join(":")
@@ -303,21 +368,25 @@ async function loadSwapColleagues() {
 	const reqId = ++swapColleaguesReqId
 	const empName = employee.data.name
 	const swapColleaguesMethod = getExtensionMethod("mobile_attendance", "swap_colleagues_method")
-	const workBranch = props.shift?.custom_work_branch || employee.data?.branch
+	const workBranch = props.shift?.branch || props.shift?.custom_work_branch || employee.data?.branch
+	const swapParams = includeOtherBranches.value
+		? { include_other_branches: 1 }
+		: workBranch
+			? { branch: workBranch }
+			: {}
+	if (targetDate.value) {
+		swapParams.on_date = targetDate.value
+	}
 	try {
 		const res = swapColleaguesMethod
 			? await frappeRequest({
 					url: `/api/method/${swapColleaguesMethod}`,
-					params: includeOtherBranches.value
-						? { include_other_branches: 1 }
-						: workBranch
-							? { branch: workBranch }
-							: {},
+					params: swapParams,
 			  })
 			: await frappeRequest({ url: "/api/method/hrms.api.get_all_employees" })
 		if (reqId !== swapColleaguesReqId) return
 		const all = res?.message || res || []
-		colleagueOptions.value = swapColleaguesMethod
+		const nextColleagues = swapColleaguesMethod
 			? all
 			: all.filter(
 					(e) =>
@@ -325,6 +394,12 @@ async function loadSwapColleagues() {
 						e.name !== empName &&
 						(includeOtherBranches.value || !workBranch || !e.branch || e.branch === workBranch)
 				)
+		colleagueOptions.value = nextColleagues
+		if (targetEmployee.value && !nextColleagues.some((e) => e.name === targetEmployee.value)) {
+			targetEmployee.value = ""
+			targetAssignment.value = ""
+			targetShifts.value = []
+		}
 	} catch {
 		if (reqId === swapColleaguesReqId) colleagueOptions.value = []
 	}
@@ -444,7 +519,13 @@ watch(mode, (val) => {
 	approver.value = activeApprovers.value[0]?.name || ""
 	if (val === "handover") loadFreeColleagues()
 })
-watch([targetEmployee, targetDate], () => {
+watch(targetDate, () => {
+	if (props.modelValue && mode.value === "swap") {
+		loadSwapColleagues()
+		loadTargetShifts()
+	}
+})
+watch(targetEmployee, () => {
 	if (mode.value === "swap") loadTargetShifts()
 })
 watch(includeOtherBranches, () => {
@@ -533,13 +614,43 @@ async function submitRequest() {
 	if (built.error) return (submitError.value = built.error)
 	submitting.value = true
 	try {
-		await frappeRequest({ url: "/api/method/frappe.client.insert", method: "POST", params: { doc: JSON.stringify(built.doc) } })
-		toast({ title: __("Success"), text: __("Request submitted."), icon: "check-circle", position: "bottom-center", iconClasses: "text-green-500" })
+		const submitLeaveMethod =
+			mode.value === "leave" ? getExtensionMethod("mobile_requests", "submit_leave_method") : null
+		let submittedFlag = true
+		if (submitLeaveMethod) {
+			const res = await frappeRequest({
+				url: `/api/method/${submitLeaveMethod}`,
+				method: "POST",
+				params: { doc: JSON.stringify(built.doc) },
+			})
+			const payload = res?.message ?? res ?? {}
+			if (payload && payload.submitted === false) {
+				submittedFlag = false
+			}
+		} else {
+			await frappeRequest({
+				url: "/api/method/frappe.client.insert",
+				method: "POST",
+				params: { doc: JSON.stringify(built.doc) },
+			})
+		}
+		toast({
+			title: submittedFlag ? __("Success") : __("Saved as Draft"),
+			text: submittedFlag
+				? __("Request submitted.")
+				: __("Leave saved as Draft because your account lacks submission permission. Contact HR."),
+			icon: submittedFlag ? "check-circle" : "alert-circle",
+			position: "bottom-center",
+			iconClasses: submittedFlag ? "text-green-500" : "text-amber-500",
+		})
 		resetForm()
 		closeSheet()
 		emit("submitted")
 	} catch (err) {
 		submitError.value = formatErrorMessage(err, __("Request failed."))
+		if (employee.data?.name && props.date) {
+			await checkDuplicates(employee.data.name, props.date)
+		}
 	} finally {
 		submitting.value = false
 	}
