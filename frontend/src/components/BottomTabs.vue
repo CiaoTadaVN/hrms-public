@@ -106,7 +106,7 @@ const tabItems = computed(() => {
 
 	return items
 		.filter((item) => !item.onlyWhenShownByConfig && (!item.module || !isModuleHidden(item.module)))
-		.slice(0, 5)
+		.slice(0, 6)
 })
 
 function isActiveRoute(targetRoute) {

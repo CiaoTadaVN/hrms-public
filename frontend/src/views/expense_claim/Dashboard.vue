@@ -29,7 +29,7 @@
 					/>
 				</div>
 
-				<div>
+				<div v-if="!isModuleHidden('EmployeeAdvances')">
 					<div class="flex flex-row justify-between items-center">
 						<div class="text-lg text-gray-800 font-bold">
 							{{ __("Employee Advance Balance") }}
@@ -60,4 +60,5 @@ import EmployeeAdvanceBalance from "@/components/EmployeeAdvanceBalance.vue"
 
 import { myClaims } from "@/data/claims"
 import { advanceBalance } from "@/data/advances"
+import { isModuleHidden } from "@/data/extensions"
 </script>
