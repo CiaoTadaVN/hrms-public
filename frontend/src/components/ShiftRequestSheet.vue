@@ -261,11 +261,11 @@ const availableChangeShiftTypes = computed(() => shiftTypeOptions.value.filter((
 const hasDuplicatePending = computed(() => (mode.value === "leave" ? pendingLeaveExists.value : pendingShiftExists.value))
 const isCrossBranchSwap = computed(() => {
 	if (mode.value !== "swap" || !targetEmployee.value) return false
-	const ownBranch = props.shift?.custom_work_branch || employee.data?.branch || ""
+	// The server asks for two approvals when the two employees' own branches differ, wherever the shift is worked.
+	const ownBranch = employee.data?.branch || ""
 	if (!ownBranch) return false
 	const selectedCol = colleagueOptions.value.find((e) => e.name === targetEmployee.value)
-	const selectedSa = targetShifts.value.find((sa) => sa.name === targetAssignment.value)
-	const otherBranch = selectedSa?.custom_work_branch || selectedCol?.branch || ""
+	const otherBranch = selectedCol?.branch || ""
 	return Boolean(otherBranch && otherBranch !== ownBranch)
 })
 

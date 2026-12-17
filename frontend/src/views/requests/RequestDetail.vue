@@ -131,8 +131,8 @@
 						<p class="text-sm text-amber-900 whitespace-pre-line">{{ adjustmentNote }}</p>
 					</div>
 
+					<ErrorMessage :message="cancelError" data-testid="mob-request-cancel-error" />
 					<div v-if="canCancel" class="flex flex-col gap-2 pt-2">
-						<ErrorMessage :message="cancelError" data-testid="mob-request-cancel-error" />
 						<Button
 							variant="subtle"
 							theme="red"
