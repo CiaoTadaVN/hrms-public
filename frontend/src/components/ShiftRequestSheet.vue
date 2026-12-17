@@ -161,9 +161,26 @@
 			</div>
 			<p v-if="submitError" class="text-xs font-medium text-red-600 whitespace-pre-line">{{ submitError }}</p>
 
-			<Button variant="solid" data-testid="mob-shift-sheet-submit" class="min-h-[44px] w-full text-sm font-semibold" :loading="submitting" :disabled="submitting || hasDuplicatePending" @click="submitRequest">
-				{{ __("Submit Request") }}
-			</Button>
+			<div class="flex items-center gap-2 pt-1">
+				<Button
+					variant="outline"
+					data-testid="mob-shift-sheet-footer-close"
+					class="min-h-[44px] flex-1 text-sm font-semibold"
+					@click="closeSheet"
+				>
+					{{ __("Close") }}
+				</Button>
+				<Button
+					variant="solid"
+					data-testid="mob-shift-sheet-submit"
+					class="min-h-[44px] flex-1 text-sm font-semibold !bg-[#00873a] hover:!bg-[#006d2e] !text-white disabled:opacity-50"
+					:loading="submitting"
+					:disabled="submitting || hasDuplicatePending"
+					@click="submitRequest"
+				>
+					{{ __("Submit Request") }}
+				</Button>
+			</div>
 		</div>
 	</div>
 </template>
