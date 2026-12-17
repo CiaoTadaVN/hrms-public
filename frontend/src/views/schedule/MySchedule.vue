@@ -493,24 +493,42 @@ async function loadAll() {
 		publicHolidayDates.value = new Set((holidaysRes?.message ?? holidaysRes ?? []).map((h) => h.holiday_date))
 		await loadSelectedDayCheckins()
 	} catch (err) {
-		loadError.value = err?.messages?.[0] || err?.message || __("Request failed.")
+		if (reqId === shiftsReqId) loadError.value = err?.messages?.[0] || err?.message || __("Request failed.")
 	} finally {
-		loading.value = false
+		if (reqId === shiftsReqId) loading.value = false
 	}
 }
 
 let hasMounted = false
-watch(currentMonth, () => {
+watch(currentMonth, (month) => {
+	// Only the shown month is loaded, so the day panel must show a day of that month.
+	if (!dayjs(selectedDate.value).isSame(month, "month")) {
+		selectedDate.value = dayjs(todayStr).isSame(month, "month")
+			? todayStr
+			: month.startOf("month").format("YYYY-MM-DD")
+	}
 	loadCalendarEvents().catch(() => {})
 	const { fromDate, toDate } = getMonthShiftRange()
 	const coversYesterday = yesterdayDate >= fromDate && yesterdayDate <= toDate
 	const reqId = ++shiftsReqId
+	shifts.value = []
+	loading.value = true
+	loadError.value = ""
 	loadShifts(fromDate, toDate)
 		.then((rows) => {
-			if (reqId === shiftsReqId) shifts.value = rows
 			if (coversYesterday) yesterdayShifts.value = shiftsForDate(yesterdayDate, rows)
+			if (reqId !== shiftsReqId) return
+			shifts.value = rows
+			loadSelectedDayCheckins()
 		})
-		.catch(() => {})
+		.catch((err) => {
+			if (reqId === shiftsReqId) {
+				loadError.value = err?.messages?.[0] || err?.message || __("Request failed.")
+			}
+		})
+		.finally(() => {
+			if (reqId === shiftsReqId) loading.value = false
+		})
 })
 watch(selectedDate, () => loadSelectedDayCheckins().catch(() => {}))
 onMounted(async () => {
