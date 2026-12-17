@@ -350,7 +350,7 @@ async function loadSwapColleagues() {
 	const reqId = ++swapColleaguesReqId
 	const empName = employee.data.name
 	const swapColleaguesMethod = getExtensionMethod("mobile_attendance", "swap_colleagues_method")
-	const workBranch = props.shift?.custom_work_branch || employee.data?.branch
+	const workBranch = props.shift?.branch || props.shift?.custom_work_branch || employee.data?.branch
 	const swapParams = includeOtherBranches.value
 		? { include_other_branches: 1 }
 		: workBranch

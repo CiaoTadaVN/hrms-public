@@ -270,8 +270,14 @@ function statusTheme(status) {
 }
 
 async function submitDraft() {
+	if (submittingDraft.value) return
+	if (!doc.value?.name) return
+	await loadExtensions()
 	const method = getExtensionMethod("mobile_requests", "submit_draft_leave_method")
-	if (!method || !doc.value?.name) return
+	if (!method) {
+		submitDraftError.value = __("Service is not configured.")
+		return
+	}
 	submittingDraft.value = true
 	submitDraftError.value = ""
 	try {

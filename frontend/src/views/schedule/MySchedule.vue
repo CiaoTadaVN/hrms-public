@@ -200,6 +200,7 @@ const yesterdayDate = dayjs().subtract(1, "day").format("YYYY-MM-DD")
 const currentMonth = ref(dayjs().startOf("month"))
 const selectedDate = ref(todayStr)
 const shifts = ref([])
+const yesterdayShifts = ref([])
 const calendarEvents = ref({})
 const publicHolidayDates = ref(new Set())
 const yesterdayMissingCheckout = ref(false)
@@ -337,7 +338,7 @@ const calendarDays = computed(() => {
 
 const selectedDayShifts = computed(() => shiftsForDate(selectedDate.value))
 const yesterdayShift = computed(() => {
-	const yShifts = shiftsForDate(yesterdayDate)
+	const yShifts = shiftsForDate(yesterdayDate, yesterdayShifts.value)
 	if (!yShifts.length) return null
 	if (yesterdayMissingShiftType.value) {
 		const matched = yShifts.find((s) => s.shift_type === yesterdayMissingShiftType.value)
@@ -346,7 +347,8 @@ const yesterdayShift = computed(() => {
 	return yShifts[0]
 })
 
-const shiftsForDate = (dateStr) => shifts.value.filter((s) => s.start_date <= dateStr && (!s.end_date || s.end_date >= dateStr))
+const shiftsForDate = (dateStr, source = shifts.value) =>
+	source.filter((s) => s.start_date <= dateStr && (!s.end_date || s.end_date >= dateStr))
 const formatTime = (t) => String(t || "").split(":").slice(0, 2).join(":")
 const goBack = () => (window.history.length > 1 ? router.back() : router.push({ name: "Home" }))
 const shiftMonth = (delta) => (currentMonth.value = currentMonth.value.add(delta, "month"))
@@ -443,15 +445,21 @@ async function checkYesterdayMissingCheckout() {
 	}
 }
 
-async function loadShifts() {
+function getMonthShiftRange(monthVal = currentMonth.value) {
+	return {
+		fromDate: monthVal.startOf("month").subtract(1, "day").format("YYYY-MM-DD"),
+		toDate: monthVal.endOf("month").add(1, "day").format("YYYY-MM-DD"),
+	}
+}
+
+async function loadShifts(fromDate, toDate) {
 	if (!employee.data?.name) return []
 	const myShiftsMethod = getExtensionMethod("mobile_attendance", "my_shifts_method")
 	if (myShiftsMethod) {
-		const fromDate = currentMonth.value.startOf("month").subtract(1, "day").format("YYYY-MM-DD")
-		const toDate = currentMonth.value.endOf("month").add(1, "day").format("YYYY-MM-DD")
+		const range = fromDate && toDate ? { fromDate, toDate } : getMonthShiftRange()
 		const res = await frappeRequest({
 			url: `/api/method/${myShiftsMethod}`,
-			params: { from_date: fromDate, to_date: toDate },
+			params: { from_date: range.fromDate, to_date: range.toDate },
 		})
 		return res?.message ?? res ?? []
 	}
@@ -463,14 +471,25 @@ async function loadAll() {
 	if (!employee.data?.name) return
 	loading.value = true
 	loadError.value = ""
+	const { fromDate, toDate } = getMonthShiftRange()
+	const coversYesterday = yesterdayDate >= fromDate && yesterdayDate <= toDate
+	const reqId = ++shiftsReqId
 	try {
-		const [loadedShifts, holidaysRes] = await Promise.all([
-			loadShifts(),
+		const [loadedShifts, holidaysRes, , , fetchedYesterdayShifts] = await Promise.all([
+			loadShifts(fromDate, toDate),
 			frappeRequest({ url: "/api/method/hrms.api.get_holidays_for_employee", params: { employee: employee.data.name } }),
 			loadCalendarEvents(),
 			checkYesterdayMissingCheckout(),
+			coversYesterday ? Promise.resolve(null) : loadShifts(yesterdayDate, yesterdayDate).catch(() => null),
 		])
-		shifts.value = loadedShifts
+		if (reqId === shiftsReqId) {
+			shifts.value = loadedShifts
+		}
+		if (coversYesterday) {
+			yesterdayShifts.value = shiftsForDate(yesterdayDate, loadedShifts)
+		} else if (Array.isArray(fetchedYesterdayShifts)) {
+			yesterdayShifts.value = shiftsForDate(yesterdayDate, fetchedYesterdayShifts)
+		}
 		publicHolidayDates.value = new Set((holidaysRes?.message ?? holidaysRes ?? []).map((h) => h.holiday_date))
 		await loadSelectedDayCheckins()
 	} catch (err) {
@@ -483,10 +502,13 @@ async function loadAll() {
 let hasMounted = false
 watch(currentMonth, () => {
 	loadCalendarEvents().catch(() => {})
+	const { fromDate, toDate } = getMonthShiftRange()
+	const coversYesterday = yesterdayDate >= fromDate && yesterdayDate <= toDate
 	const reqId = ++shiftsReqId
-	loadShifts()
+	loadShifts(fromDate, toDate)
 		.then((rows) => {
 			if (reqId === shiftsReqId) shifts.value = rows
+			if (coversYesterday) yesterdayShifts.value = shiftsForDate(yesterdayDate, rows)
 		})
 		.catch(() => {})
 })
