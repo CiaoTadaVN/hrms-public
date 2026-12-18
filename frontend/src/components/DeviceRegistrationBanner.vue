@@ -13,7 +13,7 @@
 				<div class="text-xs leading-relaxed text-orange-800">
 					{{
 						__(
-							"Register this device and browser with a one-time code from HR before checking in."
+							"Register this device and browser with an 8-character one-time code from your Branch Manager or HR before checking in."
 						)
 					}}
 				</div>

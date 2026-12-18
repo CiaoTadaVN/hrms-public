@@ -14,8 +14,10 @@
 </template>
 
 <script setup>
-import { createResource, Autocomplete, debounce } from "frappe-ui"
+import { createResource, debounce } from "frappe-ui"
 import { ref, computed, watch, inject } from "vue"
+
+import Autocomplete from "@/components/Autocomplete.vue"
 
 const props = defineProps({
 	doctype: {
@@ -45,6 +47,7 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue"])
 
 const sessionEmployee = inject("$employee", null)
+const __ = inject("$translate")
 const autocompleteRef = ref(null)
 const searchText = ref("")
 const selectedLabels = ref({})
@@ -52,9 +55,14 @@ const hasUserChanged = ref(false)
 let loadedDoctype = ""
 let loadedFiltersKey = ""
 
+// Records of these types are named in English; show their translated name as the label.
+const TRANSLATED_NAME_DOCTYPES = ["Expense Claim Type"]
+
 function formatOptionLabel(title, optionValue) {
 	const cleanTitle = typeof title === "string" ? title.trim() : ""
-	if (!cleanTitle || cleanTitle === optionValue) return optionValue
+	if (!cleanTitle || cleanTitle === optionValue) {
+		return TRANSLATED_NAME_DOCTYPES.includes(props.doctype) ? __(optionValue) : optionValue
+	}
 	if (optionValue && cleanTitle.endsWith(`: ${optionValue}`)) return cleanTitle
 	return `${cleanTitle} : ${optionValue}`
 }

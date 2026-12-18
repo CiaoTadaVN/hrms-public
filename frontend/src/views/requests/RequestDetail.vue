@@ -203,8 +203,7 @@ const decodeText = (val) =>
 		.replace(/&gt;/g, ">")
 		.replace(/&amp;/g, "&")
 
-const translateStatus = (status) =>
-	status === "Approved" ? __(status, null, "Leave Application") : __(status)
+const translateStatus = (status) => __(status, null, effectiveDoctype.value)
 
 const effectiveDoctype = computed(() => props.doctype || route.params.doctype || "Inno Overtime Request")
 const effectiveName = computed(() => props.name || route.params.name || route.params.id || "")

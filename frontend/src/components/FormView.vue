@@ -209,7 +209,7 @@
 						docList.insert.loading || documentResource?.setValue?.loading || customInserting
 					"
 				>
-					{{ __(formButton) }}
+					{{ formButtonLabel }}
 				</Button>
 			</div>
 		</div>
@@ -617,6 +617,12 @@ const formButton = computed(() => {
 	} else if (formModel.value.docstatus !== 2) {
 		return "Save"
 	}
+})
+
+// A new request with its own insert method goes to the approver at once, so it is sent, not saved.
+const formButtonLabel = computed(() => {
+	if (formButton.value === "Save" && !props.id && props.customInsertMethod) return __("Submit Request")
+	return __(formButton.value)
 })
 
 function showDeleteButton() {

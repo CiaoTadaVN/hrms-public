@@ -78,12 +78,16 @@
 
 					<div class="flex flex-col gap-1">
 						<span class="text-xs font-semibold text-gray-700">{{ __("Colleague") }} <span class="text-red-600">*</span></span>
-						<input
-							v-model="colleagueSearch"
-							type="search"
-							data-testid="mob-shift-sheet-colleague-search"
-							:placeholder="__('Search colleague...')"
-							class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white"
+						<Autocomplete
+							:modelValue="targetEmployee"
+							:options="colleaguePickerOptions"
+							:placeholder="__('Select employee...')"
+							:search-placeholder="__('Search colleague...')"
+							search-test-id="mob-shift-sheet-colleague-search"
+							list-test-id="mob-shift-sheet-target-employee"
+							popover-class="!z-[10020]"
+							ignore-accents
+							@update:modelValue="(v) => (targetEmployee = v?.value || '')"
 						/>
 						<label class="flex items-center gap-2 text-xs text-gray-700 min-h-[44px] cursor-pointer">
 							<input
@@ -94,12 +98,6 @@
 							/>
 							<span>{{ __("Include other branches") }}</span>
 						</label>
-						<select v-model="targetEmployee" data-testid="mob-shift-sheet-target-employee" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
-							<option value="">{{ __("Select employee...") }}</option>
-							<option v-for="emp in filteredColleagues" :key="emp.name" :value="emp.name">
-								{{ includeOtherBranches && emp.branch ? `${emp.employee_name || emp.name} (${emp.branch})` : emp.employee_name || emp.name }}
-							</option>
-						</select>
 					</div>
 
 					<p
@@ -192,6 +190,7 @@
 <script setup>
 import { computed, inject, ref, watch } from "vue"
 import { FeatherIcon, frappeRequest, toast } from "frappe-ui"
+import Autocomplete from "@/components/Autocomplete.vue"
 import { getExtensionMethod } from "@/data/extensions"
 
 const props = defineProps({
@@ -225,7 +224,6 @@ const shiftTypeOptions = ref([])
 const leaveApprovers = ref([])
 const shiftApprovers = ref([])
 const colleagueOptions = ref([])
-const colleagueSearch = ref("")
 const includeOtherBranches = ref(false)
 const freeColleagues = ref([])
 const targetShifts = ref([])
@@ -235,23 +233,12 @@ let targetShiftReqId = 0
 const pendingLeaveExists = ref(false)
 const pendingShiftExists = ref(false)
 
-const normalizeText = (v) =>
-	String(v || "")
-		.toLowerCase()
-		.normalize("NFD")
-		.replace(/[\u0300-\u036f]/g, "")
-		.replace(/đ/g, "d")
-
-const filteredColleagues = computed(() => {
-	const q = normalizeText(colleagueSearch.value).trim()
-	if (!q) return colleagueOptions.value
-	return colleagueOptions.value.filter(
-		(e) =>
-			e.name === targetEmployee.value ||
-			normalizeText(e.employee_name).includes(q) ||
-			normalizeText(e.name).includes(q)
-	)
-})
+const colleaguePickerOptions = computed(() =>
+	colleagueOptions.value.map((e) => {
+		const name = e.employee_name || e.name
+		return { label: includeOtherBranches.value && e.branch ? `${name} (${e.branch})` : name, value: e.name }
+	})
+)
 
 const MODE_TABS = computed(() => [
 	{ id: "leave", label: __("Leave") },
@@ -351,7 +338,6 @@ function resetForm() {
 	makeupDate.value = ""
 	makeupShiftType.value = ""
 	targetEmployee.value = ""
-	colleagueSearch.value = ""
 	includeOtherBranches.value = false
 	targetDate.value = props.date || ""
 	targetAssignment.value = ""

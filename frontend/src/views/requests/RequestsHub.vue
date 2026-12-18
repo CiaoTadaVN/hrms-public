@@ -94,7 +94,7 @@
 					>
 						<div class="flex flex-row items-center justify-between gap-2">
 							<span class="text-xs font-medium text-gray-500">{{ __(item.doctype) }}</span>
-							<Badge variant="outline" :theme="statusTheme(normalizedStatus(item))" :label="translateStatus(normalizedStatus(item))" size="md" />
+							<Badge variant="outline" :theme="statusTheme(normalizedStatus(item))" :label="translateStatus(normalizedStatus(item), item.doctype)" size="md" />
 						</div>
 						<div class="flex flex-row items-center justify-between gap-2">
 							<span class="text-sm font-semibold text-gray-900 truncate">{{ itemTitle(item) }}</span>
@@ -226,9 +226,10 @@ function normalizedStatus(item) {
 	return raw || "Pending"
 }
 
-function translateStatus(status) {
-	if (status === "Approved") return __(status, null, "Leave Application")
-	return __(status)
+// A bare status word has other meanings in the other apps ("Approved" is "in use"), so every
+// status is translated with a request doctype as context. Filter buttons have no request.
+function translateStatus(status, doctype = "Leave Application") {
+	return __(status, null, doctype)
 }
 
 function statusTheme(status) {
