@@ -155,7 +155,7 @@
 							const [label, fieldtype] = getFieldInfo(field)
 							return {
 								fieldname: field,
-								value: employeeDoc.doc[field],
+								value: getFieldValue(field),
 								label: label,
 								fieldtype: fieldtype,
 							}
@@ -309,6 +309,10 @@ const getFieldInfo = (fieldname) => {
 	)
 	return [__(field?.label, null, "Employee"), field?.fieldtype]
 }
+
+// The gender record is named in English; its Vietnamese word comes from the translations.
+const getFieldValue = (fieldname) =>
+	fieldname === "gender" ? __(employeeDoc.doc.gender) : employeeDoc.doc[fieldname]
 
 const logout = async () => {
 	try {
