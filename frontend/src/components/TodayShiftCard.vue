@@ -57,7 +57,8 @@
 </template>
 
 <script setup>
-import { computed, inject, ref, watch } from "vue"
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue"
+import { useRoute } from "vue-router"
 import { FeatherIcon, frappeRequest, LoadingIndicator } from "frappe-ui"
 
 import { getExtensionMethod } from "@/data/extensions"
@@ -65,12 +66,20 @@ import { getExtensionMethod } from "@/data/extensions"
 const __ = inject("$translate")
 const dayjs = inject("$dayjs")
 const employee = inject("$employee")
+const route = useRoute()
 
 const shiftsMethod = computed(() => getExtensionMethod("mobile_attendance", "my_shifts_method"))
 const rows = ref([])
+// The app can stay open for days, so the current time is kept up to date instead of read once.
+const now = ref(dayjs())
 const loading = ref(false)
 const loadError = ref("")
 let requestId = 0
+let hasLoaded = false
+// Day of the shifts on screen; empty when the last load of that day failed.
+let loadedDay = ""
+let loadedEmployee = ""
+let clock = null
 
 const formatTime = (t) => String(t || "").split(":").slice(0, 2).join(":")
 
@@ -82,12 +91,12 @@ function isNightShiftStillRunning(shift, today, yesterday) {
 	const start = formatTime(shift.start_time)
 	const end = formatTime(shift.end_time)
 	if (!start || !end || end > start) return false
-	return dayjs().isBefore(dayjs(`${today} ${end}`))
+	return now.value.isBefore(dayjs(`${today} ${end}`))
 }
 
 const todayShifts = computed(() => {
-	const today = dayjs().format("YYYY-MM-DD")
-	const yesterday = dayjs().subtract(1, "day").format("YYYY-MM-DD")
+	const today = now.value.format("YYYY-MM-DD")
+	const yesterday = now.value.subtract(1, "day").format("YYYY-MM-DD")
 	return rows.value
 		.map((shift) => ({
 			...shift,
@@ -104,27 +113,67 @@ const todayShifts = computed(() => {
 async function loadShifts() {
 	if (!shiftsMethod.value || !employee.data?.name) return
 	const currentRequest = ++requestId
-	loading.value = true
+	now.value = dayjs()
+	const day = now.value.format("YYYY-MM-DD")
+	// A reload on the same day runs behind the shifts already shown, and keeps them when the phone is offline.
+	const keepShown = loadedDay === day && loadedEmployee === employee.data.name
+	loading.value = !keepShown
 	loadError.value = ""
 	try {
 		const res = await frappeRequest({
 			url: `/api/method/${shiftsMethod.value}`,
 			params: {
-				from_date: dayjs().subtract(1, "day").format("YYYY-MM-DD"),
-				to_date: dayjs().format("YYYY-MM-DD"),
+				from_date: now.value.subtract(1, "day").format("YYYY-MM-DD"),
+				to_date: day,
 			},
 		})
 		if (currentRequest !== requestId) return
 		const list = res?.message ?? res ?? []
 		rows.value = Array.isArray(list) ? list : []
+		loadedDay = day
+		loadedEmployee = employee.data?.name
 	} catch (err) {
-		if (currentRequest !== requestId) return
+		if (currentRequest !== requestId || keepShown) return
 		rows.value = []
+		loadedDay = ""
 		loadError.value = err?.messages?.[0] || err?.message || __("Request failed.")
 	} finally {
-		if (currentRequest === requestId) loading.value = false
+		if (currentRequest === requestId) {
+			loading.value = false
+			hasLoaded = true
+		}
 	}
 }
 
+function refresh() {
+	if (hasLoaded) loadShifts()
+}
+
+// A phone resumes the app from the background without entering the page again.
+function refreshWhenVisible() {
+	if (document.visibilityState === "visible") refresh()
+}
+
+// A screen that stays on passes midnight, and the end of a night shift, without any event.
+// A failed load is tried again here too.
+function tick() {
+	if (!loadError.value && dayjs().isSame(now.value, "day")) now.value = dayjs()
+	else refresh()
+}
+
+onMounted(() => {
+	document.addEventListener("visibilitychange", refreshWhenVisible)
+	clock = setInterval(tick, 60 * 1000)
+})
+onBeforeUnmount(() => {
+	document.removeEventListener("visibilitychange", refreshWhenVisible)
+	clearInterval(clock)
+})
+
+// Home stays mounted behind the other pages, so returning to it does not mount this card again.
+watch(
+	() => route.path,
+	(path) => path === "/home" && refresh()
+)
 watch([shiftsMethod, () => employee.data?.name], loadShifts, { immediate: true })
 </script>
