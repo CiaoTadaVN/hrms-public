@@ -130,8 +130,9 @@
 <script setup>
 import { inject, ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
 import { useRouter } from "vue-router"
-import { Autocomplete, Badge, LoadingIndicator, createListResource, frappeRequest } from "frappe-ui"
+import { Badge, LoadingIndicator, createListResource, frappeRequest } from "frappe-ui"
 
+import Autocomplete from "@/components/Autocomplete.vue"
 import BaseLayout from "@/components/BaseLayout.vue"
 import EmptyState from "@/components/EmptyState.vue"
 import SalarySlipItem from "@/components/SalarySlipItem.vue"
