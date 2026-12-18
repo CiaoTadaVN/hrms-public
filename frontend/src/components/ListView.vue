@@ -90,7 +90,7 @@
 					</div>
 				</div>
 				<EmptyState
-					:message="__('No {0} found', [props.doctype?.toLowerCase()])"
+					:message="emptyMessage"
 					v-else-if="!documents.loading"
 				/>
 
@@ -199,6 +199,17 @@ const listItemComponent = {
 	"Employee Advance": markRaw(EmployeeAdvanceItem),
 }
 
+// Full sentences: inserting the DocType name leaves English words in the translated text.
+const EMPTY_LIST_MESSAGES = {
+	"Employee Checkin": __("No check-ins yet"),
+	"Attendance Request": __("No attendance requests yet"),
+	"Shift Request": __("No shift requests yet"),
+	"Shift Assignment": __("No shift assignments yet"),
+	"Leave Application": __("No leave applications yet"),
+	"Expense Claim": __("No expense claims yet"),
+	"Employee Advance": __("No employee advances yet"),
+}
+
 const router = useRouter()
 const dayjs = inject("$dayjs")
 const socket = inject("$socket")
@@ -206,6 +217,11 @@ const employee = inject("$employee")
 const filterMap = reactive({})
 const activeTab = ref(props.tabButtons ? getButtonKey(props.tabButtons[0]) : undefined)
 const areFiltersApplied = ref(false)
+const emptyMessage = computed(() =>
+	areFiltersApplied.value
+		? __("No records match the filters")
+		: EMPTY_LIST_MESSAGES[props.doctype] || __("No records found")
+)
 const appliedFilters = ref([])
 const workflowStateField = ref(null)
 const isRequestModalOpen = ref(false)
