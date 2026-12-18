@@ -34,7 +34,7 @@
 										: '!font-normal',
 								]"
 							>
-								{{ __(option) }}
+								{{ __(option, null, filter.optionContext) }}
 							</Button>
 						</div>
 					</div>
@@ -88,8 +88,8 @@
 
 <script setup>
 import { computed } from "vue"
+import Autocomplete from "@/components/Autocomplete.vue"
 import FormField from "@/components/FormField.vue"
-import { Autocomplete } from "frappe-ui"
 
 const props = defineProps({
 	filterConfig: {

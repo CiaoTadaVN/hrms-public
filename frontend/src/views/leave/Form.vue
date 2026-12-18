@@ -6,7 +6,7 @@
 				doctype="Leave Application"
 				v-model="leaveApplication"
 				:isSubmittable="true"
-				:fields="formFields.data"
+				:fields="visibleFields"
 				:id="props.id"
 				:showAttachmentView="true"
 				:customInsertMethod="submitLeaveMethod"
@@ -55,8 +55,6 @@ const formFields = createResource({
 
 		return fields.map((field) => {
 			if (field.fieldname === "half_day_date") field.hidden = true
-
-			if (field.fieldname === "posting_date") field.default = today
 
 			return field
 		})
@@ -181,6 +179,13 @@ watch(
 	}
 )
 
+// The workflow state tells where the request stands; the stock status would read "Open" until a decision.
+const visibleFields = computed(() =>
+	leaveApplication.value.workflow_state
+		? formFields.data.filter((field) => field.fieldname !== "status")
+		: formFields.data
+)
+
 // helper functions
 function getFilteredFields(fields) {
 	// reduce noise from the form view by excluding unnecessary fields
@@ -190,16 +195,18 @@ function getFilteredFields(fields) {
 		"sb_other_details",
 		"salary_slip",
 		"letter_head",
+		"posting_date",
+		// each person is shown once, by the link field; the names stay in the document as its label
+		"employee_name",
+		"leave_approver_name",
 	]
 
 	const employeeFields = [
 		"employee",
-		"employee_name",
 		"department",
 		"company",
 		"follow_via_email",
 		"status",
-		"posting_date",
 	]
 
 	if (!props.id) excludeFields.push(...employeeFields)
