@@ -12,6 +12,7 @@
 				class="text-sm"
 				icon="plus"
 				variant="subtle"
+				:disabled="expensesTableFields.loading"
 				@click="openModal()"
 			/>
 		</div>
@@ -76,6 +77,10 @@
 				</div>
 				<div class="w-full flex flex-col items-center justify-center gap-5 p-4 max-h-[80vh]">
 					<div class="flex flex-col w-full space-y-4 overflow-y-auto">
+						<ErrorMessage
+							v-if="expensesTableFields.error"
+							:message="__('Could not load the form fields. Close this form and try again.')"
+						/>
 						<FormField
 							v-for="field in expensesTableFields.data"
 							:key="field.fieldname"
@@ -130,7 +135,7 @@
 </template>
 
 <script setup>
-import { FeatherIcon, createResource } from "frappe-ui"
+import { ErrorMessage, FeatherIcon, createResource } from "frappe-ui"
 import { computed, ref, watch, inject } from "vue"
 
 import FormField from "@/components/FormField.vue"
@@ -168,6 +173,7 @@ const isModalOpen = ref(false)
 const isFirstRender = ref(false)
 
 const openModal = async (item, idx) => {
+	if (expensesTableFields.error) expensesTableFields.reload()
 	if (item) {
 		expenseItem.value = { ...item }
 		editingIdx.value = idx
@@ -214,7 +220,8 @@ const modalTitle = computed(() => {
 })
 
 const addButtonDisabled = computed(() => {
-	return expensesTableFields.data?.some((field) => {
+	if (!expensesTableFields.data) return true
+	return expensesTableFields.data.some((field) => {
 		if (field.reqd && !expenseItem.value[field.fieldname]) {
 			return true
 		}

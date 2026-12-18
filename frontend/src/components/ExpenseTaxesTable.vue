@@ -12,6 +12,7 @@
 					class="text-sm"
 					icon="plus"
 					variant="subtle"
+					:disabled="taxesTableFields.loading"
 					@click="openModal()"
 				/>
 			</div>
@@ -70,6 +71,10 @@
 						class="w-full flex flex-col items-center justify-center gap-5 p-4"
 					>
 						<div class="flex flex-col w-full space-y-4">
+							<ErrorMessage
+								v-if="taxesTableFields.error"
+								:message="__('Could not load the form fields. Close this form and try again.')"
+							/>
 							<FormField
 								v-for="field in taxesTableFields.data"
 								:key="field.fieldname"
@@ -126,7 +131,7 @@
 </template>
 
 <script setup>
-import { FeatherIcon, createResource } from "frappe-ui"
+import { ErrorMessage, FeatherIcon, createResource } from "frappe-ui"
 import { computed, ref, watch, inject } from "vue"
 
 import FormField from "@/components/FormField.vue"
@@ -160,6 +165,7 @@ const editingIdx = ref(null)
 
 const isModalOpen = ref(false)
 const openModal = async (item, idx) => {
+	if (taxesTableFields.error) taxesTableFields.reload()
 	if (item) {
 		expenseTax.value = { ...item }
 		editingIdx.value = idx
@@ -222,7 +228,8 @@ const modalTitle = computed(() => {
 })
 
 const addButtonDisabled = computed(() => {
-	return taxesTableFields.data?.some((field) => {
+	if (!taxesTableFields.data) return true
+	return taxesTableFields.data.some((field) => {
 		if (field.reqd && !expenseTax.value[field.fieldname]) {
 			return true
 		}

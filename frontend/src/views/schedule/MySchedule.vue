@@ -184,7 +184,7 @@
 <script setup>
 import { computed, inject, onMounted, ref, watch } from "vue"
 import { useRouter } from "vue-router"
-import { IonContent, IonHeader, IonPage, onIonViewWillEnter } from "@ionic/vue"
+import { IonContent, IonHeader, IonPage, onIonViewWillEnter, onIonViewWillLeave } from "@ionic/vue"
 import { FeatherIcon, frappeRequest, LoadingIndicator } from "frappe-ui"
 import ShiftRequestSheet from "@/components/ShiftRequestSheet.vue"
 import { getExtensionMethod, loadExtensions } from "@/data/extensions"
@@ -536,6 +536,9 @@ onMounted(async () => {
 	await loadAll()
 	hasMounted = true
 })
+// The sheet is mounted on the body, so it does not hide together with this page.
+onIonViewWillLeave(() => (sheetOpen.value = false))
+
 onIonViewWillEnter(() => {
 	if (hasMounted) loadAll()
 })
