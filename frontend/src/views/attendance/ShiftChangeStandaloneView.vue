@@ -114,7 +114,7 @@
 <script setup>
 import { inject, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router"
-import { IonContent, IonHeader, IonPage } from "@ionic/vue"
+import { IonContent, IonHeader, IonPage, onIonViewWillLeave } from "@ionic/vue"
 import { FeatherIcon, frappeRequest, LoadingIndicator } from "frappe-ui"
 
 import ShiftRequestSheet from "@/components/ShiftRequestSheet.vue"
@@ -145,6 +145,9 @@ const formatTime = (t) => {
 	return String(t).slice(0, 5)
 }
 const goBack = () => (window.history.length > 1 ? router.back() : router.push({ name: "RequestsHubView" }))
+
+// The sheet is mounted on the body, so it does not hide together with this page.
+onIonViewWillLeave(() => (showSheet.value = false))
 
 function openShiftSheet(sa, dateStr) {
 	activeShift.value = sa
