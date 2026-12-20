@@ -271,8 +271,11 @@ function setExpenseApprover(data) {
 		})
 	)
 
-	expenseClaim.value.expense_approver = data?.expense_approver
-	expenseClaim.value.expense_approver_name = data?.expense_approver_name
+	// a saved claim keeps the approver it was filed with
+	if (!props.id && !expenseClaim.value.expense_approver) {
+		expenseClaim.value.expense_approver = data?.expense_approver
+		expenseClaim.value.expense_approver_name = data?.expense_approver_name
+	}
 }
 
 function addExpenseItem(item) {

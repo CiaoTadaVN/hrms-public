@@ -29,6 +29,7 @@
 			v-else-if="props.fieldtype === 'Link'"
 			:doctype="props.options"
 			:modelValue="modelValue"
+			:displayLabel="props.displayLabel"
 			:filters="props.linkFilters"
 			:disabled="isReadOnly"
 			@update:modelValue="(v) => emit('update:modelValue', v)"
@@ -128,7 +129,7 @@
 		<DateTimePicker
 			v-else-if="props.fieldtype === 'Datetime'"
 			:value="modelValue"
-			:placeholder="`Select ${props.label}`"
+			:placeholder="__('Select {0}', [props.label])"
 			:formatter="(val) => dayjs(val).format('DD-MM-YYYY HH:mm:ss')"
 			@update:modelValue="(v) => emit('update:modelValue', v)"
 			v-bind="$attrs"
@@ -140,9 +141,10 @@
 </template>
 
 <script setup>
-import { Autocomplete, DateTimePicker, ErrorMessage, Input } from "frappe-ui"
+import { DateTimePicker, ErrorMessage, Input } from "frappe-ui"
 import { computed, onMounted, inject } from "vue"
 
+import Autocomplete from "@/components/Autocomplete.vue"
 import Link from "@/components/Link.vue"
 
 const __ = inject("$translate")
@@ -163,6 +165,7 @@ const props = defineProps({
 		default: false,
 	},
 	errorMessage: String,
+	displayLabel: String,
 	minDate: String,
 	maxDate: String,
 	addSectionPadding: {

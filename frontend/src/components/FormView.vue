@@ -102,8 +102,9 @@
 									:documentList="field.documentList"
 									:readOnly="isFieldReadOnly(field)"
 									:reqd="Boolean(field.reqd)"
-									:hidden="Boolean(field.hidden)"
+									:hidden="isFieldHidden(field)"
 									:errorMessage="field.error_message"
+									:displayLabel="formModel[`${field.fieldname}_name`] || ''"
 									:minDate="field.minDate"
 									:maxDate="field.maxDate"
 									:addSectionPadding="fieldList[0].name !== field.name"
@@ -143,8 +144,9 @@
 						:documentList="field.documentList"
 						:readOnly="isFieldReadOnly(field)"
 						:reqd="Boolean(field.reqd)"
-						:hidden="Boolean(field.hidden)"
+						:hidden="isFieldHidden(field)"
 						:errorMessage="field.error_message"
+						:displayLabel="formModel[`${field.fieldname}_name`] || ''"
 						:minDate="field.minDate"
 						:maxDate="field.maxDate"
 					/>
@@ -204,10 +206,10 @@
 					@click="formButton === 'Save' ? saveForm() : submitOrCancelForm()"
 					:variant="formButton === 'Cancel' ? 'subtle' : 'solid'"
 					:loading="
-						docList.insert.loading || documentResource?.setValue?.loading
+						docList.insert.loading || documentResource?.setValue?.loading || customInserting
 					"
 				>
-					{{ __(formButton) }}
+					{{ formButtonLabel }}
 				</Button>
 			</div>
 		</div>
@@ -320,6 +322,7 @@ import {
 	createDocumentResource,
 	toast,
 	createResource,
+	frappeRequest,
 	Dropdown,
 	Dialog,
 	LoadingIndicator,
@@ -350,6 +353,11 @@ const props = defineProps({
 	fields: {
 		type: Array,
 		required: true,
+	},
+	customInsertMethod: {
+		type: String,
+		required: false,
+		default: "",
 	},
 	id: {
 		type: String,
@@ -386,6 +394,7 @@ let statusColor = ref("")
 let formErrorMessage = ref("")
 let isFormDirty = ref(false)
 let isFormUpdated = ref(false)
+let isHydrating = ref(false)
 let showDeleteDialog = ref(false)
 let showSubmitDialog = ref(false)
 let showCancelDialog = ref(false)
@@ -415,7 +424,7 @@ const status = computed(() => {
 watch(
 	() => formModel.value,
 	() => {
-		if (!props.id) return
+		if (!props.id || isHydrating.value) return
 
 		if (isFormReady.value && !isFormUpdated.value) {
 			isFormDirty.value = true
@@ -507,6 +516,23 @@ async function uploadAllAttachments(documentType, documentName, attachments) {
 }
 
 // CRUD for doc
+let lastErrorToastText = ""
+let lastErrorToastAt = 0
+
+function showErrorToast(text) {
+	const now = Date.now()
+	if (lastErrorToastText === text && now - lastErrorToastAt < 1000) return
+	lastErrorToastText = text
+	lastErrorToastAt = now
+	toast({
+		title: __("Error"),
+		text,
+		icon: "alert-circle",
+		position: "bottom-center",
+		iconClasses: "text-red-500",
+	})
+}
+
 const docList = createListResource({
 	doctype: props.doctype,
 	insert: {
@@ -526,13 +552,7 @@ const docList = createListResource({
 			})
 		},
 		onError() {
-			toast({
-				title: __("Error"),
-				text: __("Error creating {0}", [__(props.doctype)]),
-				icon: "alert-circle",
-				position: "bottom-center",
-				iconClasses: "text-red-500",
-			})
+			showErrorToast(__("Error creating {0}", [__(props.doctype)]))
 			console.log(`Error creating ${props.doctype}`)
 		},
 	},
@@ -553,13 +573,7 @@ const documentResource = createDocumentResource({
 			})
 		},
 		onError() {
-			toast({
-				title: __("Error"),
-				text: __("Error updating {0}", [__(props.doctype)]),
-				icon: "alert-circle",
-				position: "bottom-center",
-				iconClasses: "text-red-500",
-			})
+			showErrorToast(__("Error updating {0}", [__(props.doctype)]))
 			console.log(`Error updating ${props.doctype}`)
 		},
 	},
@@ -575,13 +589,7 @@ const documentResource = createDocumentResource({
 			})
 		},
 		onError() {
-			toast({
-				title: __("Error"),
-				text: __("Error deleting {0}", [__(props.doctype)]),
-				icon: "alert-circle",
-				position: "bottom-center",
-				iconClasses: "text-red-500",
-			})
+			showErrorToast(__("Error deleting {0}", [__(props.doctype)]))
 			console.log(`Error deleting ${props.doctype}`)
 		},
 	},
@@ -611,12 +619,73 @@ const formButton = computed(() => {
 	}
 })
 
+// A new request with its own insert method goes to the approver at once, so it is sent, not saved.
+const formButtonLabel = computed(() => {
+	if (formButton.value === "Save" && !props.id && props.customInsertMethod) return __("Submit Request")
+	return __(formButton.value)
+})
+
 function showDeleteButton() {
 	return props.id && formModel.value.docstatus !== 1 && hasPermission("delete")
 }
 
 function hasPermission(action) {
 	return docPermissions.data?.permissions[action]
+}
+
+function evalDependsOnTerm(term, doc) {
+	const expr = String(term || "").trim()
+	if (!expr) return true
+	if (expr.startsWith("!")) {
+		const inner = evalDependsOnTerm(expr.slice(1), doc)
+		return inner === null ? null : !inner
+	}
+	const eqStrMatch = expr.match(/^doc\.([A-Za-z0-9_]+)\s*(===|!==|==|!=)\s*(['"])(.*)\3$/)
+	if (eqStrMatch) {
+		const [, key, op, , expected] = eqStrMatch
+		const actual = doc?.[key]
+		const isEqual = String(actual ?? "") === expected
+		return op === "==" || op === "===" ? isEqual : !isEqual
+	}
+	const eqLitMatch = expr.match(/^doc\.([A-Za-z0-9_]+)\s*(===|!==|==|!=)\s*(true|false|-?\d+(?:\.\d+)?)$/)
+	if (eqLitMatch) {
+		const [, key, op, literal] = eqLitMatch
+		const actual = doc?.[key]
+		let isEqual = false
+		if (literal === "true" || literal === "false") {
+			isEqual = Boolean(actual) === (literal === "true")
+		} else {
+			const hasNumber = actual !== "" && actual !== null && actual !== undefined && Number.isFinite(Number(actual))
+			isEqual = hasNumber && Number(actual) === Number(literal)
+		}
+		return op === "==" || op === "===" ? isEqual : !isEqual
+	}
+	const docMatch = expr.match(/^doc\.([A-Za-z0-9_]+)$/)
+	if (docMatch) {
+		return Boolean(doc?.[docMatch[1]])
+	}
+	return null
+}
+
+function evalDependsOn(dependsOn, doc) {
+	if (!dependsOn || typeof dependsOn !== "string") return true
+	const trimmed = dependsOn.trim()
+	if (!trimmed) return true
+	if (!trimmed.startsWith("eval:")) {
+		return Boolean(doc?.[trimmed])
+	}
+	const body = trimmed.slice(5).trim()
+	return body.split("||").some((orPart) =>
+		orPart
+			.split("&&")
+			.every((andPart) => evalDependsOnTerm(andPart, doc) !== false)
+	)
+}
+
+function isFieldHidden(field) {
+	if (field.hidden) return true
+	if (!field.depends_on || field.fieldname === "half_day_date") return false
+	return !evalDependsOn(field.depends_on, formModel.value)
 }
 
 function isFieldReadOnly(field) {
@@ -627,23 +696,63 @@ function isFieldReadOnly(field) {
 	)
 }
 
-function handleDocInsert() {
+const customInserting = ref(false)
+
+async function handleDocInsert() {
 	if (!validateMandatoryFields()) return
-	docList.insert.submit(formModel.value)
+	if (!props.customInsertMethod) {
+		docList.insert.submit(formModel.value)
+		return
+	}
+	if (customInserting.value) return
+	customInserting.value = true
+	formErrorMessage.value = ""
+	try {
+		const res = await frappeRequest({
+			url: `/api/method/${props.customInsertMethod}`,
+			method: "POST",
+			params: { doc: JSON.stringify(formModel.value) },
+		})
+		const data = res?.message ?? res ?? {}
+		const submitted = data?.submitted !== false
+		toast({
+			title: submitted ? __("Success") : __("Saved as Draft"),
+			text: submitted
+				? __("{0} created successfully!", [__(props.doctype)])
+				: __("Leave saved as Draft because your account lacks submission permission. Contact HR."),
+			icon: submitted ? "check-circle" : "alert-circle",
+			position: "bottom-center",
+			iconClasses: submitted ? "text-green-500" : "text-amber-500",
+		})
+		if (data?.name) {
+			await uploadAllAttachments(props.doctype, data.name, fileAttachments.value)
+			router.replace({
+				name: `${props.doctype.replace(/\s+/g, "")}DetailView`,
+				params: { id: data.name },
+			})
+		}
+	} catch (err) {
+		formErrorMessage.value = err?.messages?.[0] || err?.message || __("Error creating {0}", [__(props.doctype)])
+		showErrorToast(formErrorMessage.value)
+	} finally {
+		customInserting.value = false
+	}
 }
 
 function validateMandatoryFields() {
 	const errorFields = props.fields
 		.filter(
 			(field) =>
-				field.reqd && !field.hidden && !formModel.value[field.fieldname]
+				field.reqd && !isFieldHidden(field) && !formModel.value[field.fieldname]
 		)
-		.map((field) => field.label)
+		.map((field) => __(field.label, null, props.doctype))
 
 	if (errorFields.length) {
-		formErrorMessage.value = `${errorFields.join(", ")} ${
-			errorFields.length > 1 ? "fields are mandatory" : "field is mandatory"
-		}`
+		const joined = errorFields.join(", ")
+		formErrorMessage.value =
+			errorFields.length > 1
+				? __("{0} fields are mandatory", [joined])
+				: __("{0} field is mandatory", [joined])
 		return false
 	} else {
 		formErrorMessage.value = ""
@@ -665,7 +774,7 @@ async function handleDocUpdate(action) {
 
 		await documentResource.setValue.submit(params)
 		await documentResource.get.promise
-		resetForm()
+		await resetForm()
 	}
 
 	if (action === "submit") showSubmitDialog.value = false
@@ -700,15 +809,20 @@ function handleDocDelete() {
 
 async function reloadDoc() {
 	await documentResource.reload()
-	resetForm()
+	await resetForm()
 }
 
-function resetForm() {
-	formModel.value = { ...documentResource.doc }
-	nextTick(() => {
+async function resetForm() {
+	isHydrating.value = true
+	try {
+		formModel.value = { ...documentResource.doc }
+		await nextTick()
+		await nextTick()
+	} finally {
 		isFormDirty.value = false
-		isFormUpdated.value = true
-	})
+		isFormUpdated.value = false
+		isHydrating.value = false
+	}
 }
 
 async function setFormattedCurrency() {
@@ -751,17 +865,25 @@ const isFormReady = computed(() => {
 
 onMounted(async () => {
 	if (props.id) {
-		await documentResource.get.promise
-		formModel.value = { ...documentResource.doc }
-		await docPermissions.reload()
-		await permittedWriteFields.reload()
-		await attachedFiles.reload()
-		await setFormattedCurrency()
-
-		// workflow
-		workflow.value = useWorkflow(props.doctype)
-
-		isFormDirty.value = false
+		isHydrating.value = true
+		try {
+			workflow.value = useWorkflow(props.doctype)
+			await documentResource.get.promise
+			formModel.value = { ...documentResource.doc }
+			await Promise.all([
+				docPermissions.reload(),
+				permittedWriteFields.reload(),
+				attachedFiles.reload(),
+				workflow.value.workflowDoc.promise,
+			])
+			await setFormattedCurrency()
+			await nextTick()
+			await nextTick()
+		} finally {
+			isFormDirty.value = false
+			isFormUpdated.value = false
+			isHydrating.value = false
+		}
 	}
 })
 </script>

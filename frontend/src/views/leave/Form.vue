@@ -6,9 +6,10 @@
 				doctype="Leave Application"
 				v-model="leaveApplication"
 				:isSubmittable="true"
-				:fields="formFields.data"
+				:fields="visibleFields"
 				:id="props.id"
 				:showAttachmentView="true"
+				:customInsertMethod="submitLeaveMethod"
 				@validateForm="validateForm"
 			/>
 		</ion-content>
@@ -18,9 +19,15 @@
 <script setup>
 import { IonPage, IonContent } from "@ionic/vue"
 import { createResource } from "frappe-ui"
-import { ref, watch, inject } from "vue"
+import { computed, ref, watch, inject, nextTick, onMounted } from "vue"
 
 import FormView from "@/components/FormView.vue"
+import { getExtensionMethod, loadExtensions } from "@/data/extensions"
+
+const submitLeaveMethod = computed(() => getExtensionMethod("mobile_requests", "submit_leave_method") || "")
+onMounted(() => {
+	loadExtensions()
+})
 
 const dayjs = inject("$dayjs")
 const __ = inject("$translate")
@@ -48,8 +55,6 @@ const formFields = createResource({
 
 		return fields.map((field) => {
 			if (field.fieldname === "half_day_date") field.hidden = true
-
-			if (field.fieldname === "posting_date") field.default = today
 
 			return field
 		})
@@ -81,6 +86,25 @@ const leaveTypes = createResource({
 })
 
 // form scripts
+let isSyncingDoc = false
+let syncGeneration = 0
+watch(
+	() => leaveApplication.value,
+	(doc) => {
+		if (!props.id || !doc?.name) return
+		isSyncingDoc = true
+		const currentGeneration = ++syncGeneration
+		nextTick(() => {
+			nextTick(() => {
+				if (currentGeneration === syncGeneration) {
+					isSyncingDoc = false
+				}
+			})
+		})
+	},
+	{ flush: "sync" }
+)
+
 watch(
 	() => leaveApplication.value.employee,
 	(employee_id) => {
@@ -95,23 +119,29 @@ watch(
 )
 watch(
 	() => leaveApplication.value.leave_type,
-	(leave_type) => setLeaveBalance(leave_type)
+	(leave_type, oldLeaveType) => {
+		if (isSyncingDoc || (props.id && oldLeaveType === undefined)) return
+		setLeaveBalance(leave_type)
+	}
 )
 
 watch(
 	() => leaveApplication.value.half_day,
-	(half_day) => setHalfDayDate(half_day)
+	(half_day, oldHalfDay) => setHalfDayDate(half_day, !(isSyncingDoc || (props.id && oldHalfDay === undefined)))
 )
 
 watch(
-	() => leaveApplication.value.half_day && leaveApplication.value.half_day_date,
-	() => setTotalLeaveDays()
+	() => Boolean(leaveApplication.value.half_day) && (leaveApplication.value.half_day_date || ""),
+	(val, oldVal) => {
+		if (isSyncingDoc || (props.id && oldVal === undefined) || val === oldVal) return
+		setTotalLeaveDays()
+	}
 )
 
 watch(
 	() => leaveApplication.value.from_date,
 	(from_date) => {
-		if (!leaveApplication.value.to_date) {
+		if (!isSyncingDoc && !leaveApplication.value.to_date) {
 			leaveApplication.value.to_date = from_date
 		}
 
@@ -125,20 +155,35 @@ watch(
 
 watch(
 	() => [leaveApplication.value.from_date, leaveApplication.value.to_date],
-	([from_date, to_date]) => {
+	([from_date, to_date], [oldFrom, oldTo]) => {
 		validateDates(from_date, to_date)
 		setHalfDayDateRange()
+		if (isSyncingDoc || (props.id && oldFrom === undefined && oldTo === undefined)) return
 		setTotalLeaveDays()
 	}
 )
 
 watch(
 	() => leaveApplication.value.leave_approver,
-  	(newApprover) => {
-			const approverField = formFields.data.find(f => f.fieldname === "leave_approver")
-			const selected = approverField?.documentList?.find(opt => opt.value === newApprover)
-			leaveApplication.value.leave_approver_name = selected?.label?.split(" : ")[1] || ""
-  }
+	(newApprover, oldApprover) => {
+		if (isSyncingDoc || (props.id && oldApprover === undefined)) return
+		if (!newApprover) {
+			if (leaveApplication.value.leave_approver_name) {
+				leaveApplication.value.leave_approver_name = ""
+			}
+			return
+		}
+		const approverField = formFields.data?.find((f) => f.fieldname === "leave_approver")
+		const selected = approverField?.documentList?.find((opt) => opt.value === newApprover)
+		leaveApplication.value.leave_approver_name = selected?.label || ""
+	}
+)
+
+// The workflow state tells where the request stands; the stock status would read "Open" until a decision.
+const visibleFields = computed(() =>
+	leaveApplication.value.workflow_state
+		? formFields.data.filter((field) => field.fieldname !== "status")
+		: formFields.data
 )
 
 // helper functions
@@ -150,16 +195,18 @@ function getFilteredFields(fields) {
 		"sb_other_details",
 		"salary_slip",
 		"letter_head",
+		"posting_date",
+		// each person is shown once, by the link field; the names stay in the document as its label
+		"employee_name",
+		"leave_approver_name",
 	]
 
 	const employeeFields = [
 		"employee",
-		"employee_name",
 		"department",
 		"company",
 		"follow_via_email",
 		"status",
-		"posting_date",
 	]
 
 	if (!props.id) excludeFields.push(...employeeFields)
@@ -224,7 +271,7 @@ function setLeaveBalance() {
 	leaveBalance.reload()
 }
 
-function setHalfDayDate(half_day) {
+function setHalfDayDate(half_day, updateDate = true) {
 	const half_day_date = formFields.data.find(
 		(field) => field.fieldname === "half_day_date"
 	)
@@ -234,7 +281,9 @@ function setHalfDayDate(half_day) {
 	if (!half_day) return
 
 	if (leaveApplication.value.from_date === leaveApplication.value.to_date) {
-		leaveApplication.value.half_day_date = leaveApplication.value.from_date
+		if (updateDate || !leaveApplication.value.half_day_date) {
+			leaveApplication.value.half_day_date = leaveApplication.value.from_date
+		}
 	} else {
 		setHalfDayDateRange()
 	}
@@ -254,12 +303,10 @@ function setLeaveApprovers(data) {
 	)
 	leave_approver.reqd = data?.is_mandatory
 	leave_approver.documentList = data?.department_approvers.map((approver) => ({
-		label: approver.full_name
-			? `${approver.name} : ${approver.full_name}`
-			: approver.name,
+		label: approver.full_name || approver.name,
 		value: approver.name,
 	}))
-	if (!leaveApplication.value.leave_approver){
+	if (!props.id && !leaveApplication.value.leave_approver){
 		leaveApplication.value.leave_approver = data?.leave_approver
 		leaveApplication.value.leave_approver_name = data?.leave_approver_name
 	}
@@ -271,7 +318,7 @@ function setLeaveTypes(data) {
 		(field) => field.fieldname === "leave_type"
 	)
 	leave_type.documentList = data?.map((leave_type) => ({
-		label: leave_type,
+		label: __(leave_type, null, "Leave Type"),
 		value: leave_type,
 	}))
 }

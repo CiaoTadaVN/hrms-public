@@ -34,6 +34,8 @@ const FILTER_CONFIG = [
 		fieldtype: "Select",
 		label: __("Status"),
 		options: STATUS_FILTER_OPTIONS,
+		// "Open" stays "Open" in the query; the context words it as "not decided yet"
+		optionContext: "Leave Application",
 	},
 	{
 		fieldname: "leave_type",
