@@ -43,3 +43,34 @@ export const formatTimestamp = (timestamp) => {
 
 	return __("{0} on {1}", [formattedTime, dayjs(timestamp).format("DD/MM/YYYY")])
 }
+
+const NETWORK_ERROR_RE =
+	/(failed to fetch|load failed|networkerror\b|the internet connection appears to be offline|network connection was lost|network request failed|err_internet_disconnected|fetch failed)/i
+
+export const isNetworkError = (err) => {
+	if (!err) return false
+	if (
+		Array.isArray(err.messages) &&
+		err.messages.some((m) => (typeof m === "string" ? m.trim() : Boolean(m)))
+	) {
+		return false
+	}
+	if (
+		err?.exc_type ||
+		err?.response ||
+		(typeof err?.httpStatus === "number" && err.httpStatus > 0)
+	) {
+		return false
+	}
+	const msg = typeof err === "string" ? err : String(err?.message || "")
+	if (NETWORK_ERROR_RE.test(msg.trim())) return true
+	if (
+		typeof navigator !== "undefined" &&
+		navigator.onLine === false &&
+		!err?.httpStatus &&
+		!err?.status
+	) {
+		return true
+	}
+	return false
+}

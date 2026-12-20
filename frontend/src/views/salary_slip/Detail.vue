@@ -102,7 +102,7 @@
 									<span class="font-semibold text-gray-900 shrink-0">{{ formatVnd(line.final_amount) }}</span>
 								</div>
 							</template>
-							<p v-else class="text-xs text-gray-500">{{ __("No items") }}</p>
+							<p v-else class="text-xs text-gray-500">{{ __("No earnings") }}</p>
 						</div>
 
 						<div class="bg-white rounded-lg p-4 border border-gray-200 flex flex-col gap-2" data-testid="mob-payslip-deductions">
@@ -119,7 +119,7 @@
 									<span class="font-semibold text-gray-900 shrink-0">{{ formatVnd(line.final_amount) }}</span>
 								</div>
 							</template>
-							<p v-else class="text-xs text-gray-500">{{ __("No items") }}</p>
+							<p v-else class="text-xs text-gray-500">{{ __("No deductions") }}</p>
 						</div>
 					</template>
 				</div>
