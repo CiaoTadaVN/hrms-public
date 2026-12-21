@@ -53,18 +53,25 @@
 					<span class="text-sm font-medium text-gray-800">{{ __("Has makeup shift") }}</span>
 				</label>
 
-				<div v-if="hasMakeupShift" class="grid grid-cols-2 gap-2">
+				<div v-if="hasMakeupShift" class="grid grid-cols-1 gap-2">
 					<label class="flex flex-col gap-1">
 						<span class="text-xs font-semibold text-gray-700">{{ __("Makeup Date") }}</span>
 						<input v-model="makeupDate" type="date" data-testid="mob-shift-sheet-makeup-date" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white" />
 					</label>
-					<label class="flex flex-col gap-1">
+					<div class="flex flex-col gap-1">
 						<span class="text-xs font-semibold text-gray-700">{{ __("Makeup Shift") }}</span>
-						<select v-model="makeupShiftType" data-testid="mob-shift-sheet-makeup-shift" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white">
-							<option value="">{{ __("Select Shift Type") }}</option>
-							<option v-for="st in shiftTypeOptions" :key="st.name" :value="st.name">{{ st.name }}</option>
-						</select>
-					</label>
+						<SearchableNativeSelect
+							v-model="makeupShiftType"
+							select-test-id="mob-shift-sheet-makeup-shift"
+							search-test-id="mob-shift-sheet-makeup-shift-search"
+							empty-test-id="mob-shift-sheet-makeup-shift-empty"
+							:options="makeupShiftOptions"
+							:placeholder-option="__('Select Shift Type')"
+							:search-placeholder="__('Search shift type...')"
+							:empty-message="__('No matching shift types')"
+							:reset-key="selectResetKey"
+						/>
+					</div>
 				</div>
 			</template>
 
@@ -121,35 +128,56 @@
 			</template>
 
 			<template v-else-if="mode === 'handover'">
-				<label class="flex flex-col gap-1">
+				<div class="flex flex-col gap-1">
 					<span class="text-xs font-semibold text-gray-700">{{ __("Handover to") }} <span class="text-red-600">*</span></span>
-					<select v-model="targetEmployee" data-testid="mob-shift-sheet-handover-employee" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
-						<option value="">{{ __("Select employee...") }}</option>
-						<option v-for="emp in freeColleagues" :key="emp.name" :value="emp.name">{{ emp.employee_name || emp.name }}</option>
-					</select>
+					<SearchableNativeSelect
+						v-model="targetEmployee"
+						select-test-id="mob-shift-sheet-handover-employee"
+						search-test-id="mob-shift-sheet-handover-search"
+						empty-test-id="mob-shift-sheet-handover-empty"
+						:options="handoverOptions"
+						:placeholder-option="__('Select employee...')"
+						:search-placeholder="__('Search employee...')"
+						:empty-message="__('No employees found')"
+						:reset-key="selectResetKey"
+					/>
 					<span v-if="!loadingColleagues && freeColleagues.length === 0" class="text-xs text-gray-500">
 						{{ __("No free colleagues available for this shift.") }}
 					</span>
-				</label>
+				</div>
 			</template>
 
 			<template v-else-if="mode === 'change_shift'">
-				<label class="flex flex-col gap-1">
+				<div class="flex flex-col gap-1">
 					<span class="text-xs font-semibold text-gray-700">{{ __("Proposed Shift") }} <span class="text-red-600">*</span></span>
-					<select v-model="newShiftType" data-testid="mob-shift-sheet-new-shift" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
-						<option value="">{{ __("Select Shift Type") }}</option>
-						<option v-for="st in availableChangeShiftTypes" :key="st.name" :value="st.name">{{ st.name }}</option>
-					</select>
-				</label>
+					<SearchableNativeSelect
+						v-model="newShiftType"
+						select-test-id="mob-shift-sheet-new-shift"
+						search-test-id="mob-shift-sheet-new-shift-search"
+						empty-test-id="mob-shift-sheet-new-shift-empty"
+						:options="changeShiftOptions"
+						:placeholder-option="__('Select Shift Type')"
+						:search-placeholder="__('Search shift type...')"
+						:empty-message="__('No matching shift types')"
+						:reset-key="selectResetKey"
+					/>
+				</div>
 			</template>
 
-			<label class="flex flex-col gap-1">
+			<div class="flex flex-col gap-1">
 				<span class="text-xs font-semibold text-gray-700">{{ __("Approver") }}</span>
-				<select v-model="approver" data-testid="mob-shift-sheet-approver" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
-					<option value="">{{ __("Select approver") }}</option>
-					<option v-for="ap in activeApprovers" :key="ap.name" :value="ap.name">{{ ap.full_name || ap.name }}</option>
-				</select>
-			</label>
+				<SearchableNativeSelect
+					v-model="approver"
+					select-test-id="mob-shift-sheet-approver"
+					search-test-id="mob-shift-sheet-approver-search"
+					empty-test-id="mob-shift-sheet-approver-empty"
+					:options="approverOptions"
+					:placeholder-option="__('Select approver')"
+					:search-placeholder="__('Search approver...')"
+					:empty-message="__('No matching approver')"
+					:reset-key="selectResetKey"
+				/>
+			</div>
 
 			<label class="flex flex-col gap-1">
 				<span class="text-xs font-semibold text-gray-700">{{ __("Reason") }}</span>
@@ -190,6 +218,8 @@
 import { computed, inject, ref, watch } from "vue"
 import { FeatherIcon, frappeRequest, toast } from "frappe-ui"
 import { getExtensionMethod } from "@/data/extensions"
+import { normalizeViText } from "@/utils/vietnameseSearch"
+import SearchableNativeSelect from "./SearchableNativeSelect.vue"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
@@ -232,23 +262,18 @@ let targetShiftReqId = 0
 const pendingLeaveExists = ref(false)
 const pendingShiftExists = ref(false)
 
-const normalizeText = (v) =>
-	String(v || "")
-		.toLowerCase()
-		.normalize("NFD")
-		.replace(/[\u0300-\u036f]/g, "")
-		.replace(/đ/g, "d")
-
 const filteredColleagues = computed(() => {
-	const q = normalizeText(colleagueSearch.value).trim()
+	const q = normalizeViText(colleagueSearch.value)
 	if (!q) return colleagueOptions.value
 	return colleagueOptions.value.filter(
 		(e) =>
 			e.name === targetEmployee.value ||
-			normalizeText(e.employee_name).includes(q) ||
-			normalizeText(e.name).includes(q)
+			normalizeViText(e.employee_name).includes(q) ||
+			normalizeViText(e.name).includes(q)
 	)
 })
+
+const selectResetKey = computed(() => `${props.modelValue}-${mode.value}`)
 
 const MODE_TABS = computed(() => [
 	{ id: "leave", label: __("Leave") },
@@ -258,6 +283,26 @@ const MODE_TABS = computed(() => [
 ])
 const activeApprovers = computed(() => (mode.value === "leave" ? leaveApprovers.value : shiftApprovers.value))
 const availableChangeShiftTypes = computed(() => shiftTypeOptions.value.filter((st) => st.name !== props.shift?.shift_type))
+const makeupShiftOptions = computed(() =>
+	shiftTypeOptions.value.map((st) => ({ value: st.name, label: st.name, searchText: st.name }))
+)
+const handoverOptions = computed(() =>
+	freeColleagues.value.map((emp) => ({
+		value: emp.name,
+		label: emp.employee_name || emp.name,
+		searchText: `${emp.employee_name || ""} ${emp.name || ""}`,
+	}))
+)
+const changeShiftOptions = computed(() =>
+	availableChangeShiftTypes.value.map((st) => ({ value: st.name, label: st.name, searchText: st.name }))
+)
+const approverOptions = computed(() =>
+	activeApprovers.value.map((ap) => ({
+		value: ap.name,
+		label: ap.full_name || ap.name,
+		searchText: `${ap.full_name || ""} ${ap.name || ""}`,
+	}))
+)
 const hasDuplicatePending = computed(() => (mode.value === "leave" ? pendingLeaveExists.value : pendingShiftExists.value))
 const isCrossBranchSwap = computed(() => {
 	if (mode.value !== "swap" || !targetEmployee.value) return false

@@ -131,13 +131,20 @@
 							</button>
 						</div>
 
-						<label class="flex flex-col gap-1">
+						<div class="flex flex-col gap-1">
 							<span class="text-xs font-semibold text-gray-700">{{ __("Approver") }} <span class="text-red-600">*</span></span>
-							<select v-model="approver" data-testid="mob-correction-approver" class="min-h-[44px] w-full rounded-lg border border-gray-300 px-3 text-sm text-gray-900 bg-white">
-								<option value="">{{ __("Select approver") }}</option>
-								<option v-for="item in context.approvers || []" :key="item.name" :value="item.name">{{ item.full_name || item.name }}</option>
-							</select>
-						</label>
+							<SearchableNativeSelect
+								v-model="approver"
+								select-test-id="mob-correction-approver"
+								search-test-id="mob-correction-approver-search"
+								empty-test-id="mob-correction-approver-empty"
+								:options="approverOptions"
+								:placeholder-option="__('Select approver')"
+								:search-placeholder="__('Search approver...')"
+								:empty-message="__('No matching approver')"
+								:reset-key="approverResetKey"
+							/>
+						</div>
 
 						<label class="flex flex-col gap-1">
 							<span class="text-xs font-semibold text-gray-700">{{ __("Reason") }} <span class="text-red-600">*</span></span>
@@ -166,9 +173,10 @@
 <script setup>
 import { computed, inject, onMounted, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
-import { IonContent, IonHeader, IonPage } from "@ionic/vue"
+import { IonContent, IonHeader, IonPage, onIonViewWillEnter } from "@ionic/vue"
 import { Badge, FeatherIcon, frappeRequest, LoadingIndicator, toast } from "frappe-ui"
 import { getExtensionMethod, loadExtensions } from "@/data/extensions"
+import SearchableNativeSelect from "@/components/SearchableNativeSelect.vue"
 
 const CORRECTION_TYPES = ["Missing In", "Missing Out", "Missing Both"]
 const __ = inject("$translate")
@@ -186,9 +194,25 @@ const correctionType = ref("Missing Out")
 const correctedInLocal = ref(`${attendanceDate.value}T08:00`)
 const correctedOutLocal = ref(`${attendanceDate.value}T17:00`)
 const approver = ref("")
+const approverViewEpoch = ref(0)
 const reason = ref("")
 const submitting = ref(false)
 const submitError = ref("")
+
+const approverOptions = computed(() =>
+	(context.value?.approvers || []).map((item) => ({
+		value: item.name,
+		label: item.full_name || item.name,
+		searchText: `${item.full_name || ""} ${item.name || ""}`,
+	}))
+)
+const approverResetKey = computed(
+	() => `${approverViewEpoch.value}|${attendanceDate.value}|${selectedShiftAssignment.value}|${selectedWorkBranch.value}`
+)
+
+onIonViewWillEnter(() => {
+	approverViewEpoch.value += 1
+})
 
 const contextMethod = computed(() => getExtensionMethod("mobile_attendance", "correction_context_method"))
 const availableShifts = computed(() => context.value?.available_shifts || [])
