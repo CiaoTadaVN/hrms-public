@@ -57,7 +57,7 @@ const tabItems = computed(() => {
 		{
 			id: "schedule",
 			icon: ShiftIcon,
-			title: __("Schedule"),
+			title: __("Schedule", null, "Work Schedule"),
 			route: "/schedule",
 		},
 		{

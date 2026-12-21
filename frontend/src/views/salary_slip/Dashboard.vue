@@ -36,17 +36,24 @@
 						@click="openInnoSlip(slip)"
 					>
 						<div class="flex flex-row items-center justify-between gap-2">
-							<span class="text-base font-bold text-gray-900">{{ innoPeriodLabel(slip) }}</span>
-							<Badge variant="outline" theme="green" :label="__(slip.status || 'Locked')" size="md" />
+							<span class="text-base font-bold text-gray-900 min-w-0 break-words">{{ innoPeriodLabel(slip) }}</span>
+							<Badge
+								class="whitespace-nowrap shrink-0"
+								variant="outline"
+								theme="green"
+								:label="__(slip.status || 'Locked')"
+								size="md"
+							/>
 						</div>
-						<div v-if="slip.sheet_title" class="text-xs text-gray-500">{{ slip.sheet_title }}</div>
+						<div v-if="slip.sheet_title" class="text-xs text-gray-500 break-words">{{ slip.sheet_title }}</div>
 						<div class="flex flex-row items-center justify-between text-sm pt-1 border-t">
 							<span class="text-gray-600">{{ __("Net Pay") }}</span>
 							<span class="font-bold text-gray-900">{{ formatVnd(slip.net_pay) }}</span>
 						</div>
-						<div class="flex flex-row items-center justify-between text-xs">
-							<span class="text-gray-500">{{ __("Payment Status") }}</span>
+						<div class="flex flex-row items-center justify-between gap-2 text-xs">
+							<span class="text-gray-500 min-w-0">{{ __("Payment Status") }}</span>
 							<Badge
+								class="whitespace-nowrap shrink-0"
 								variant="outline"
 								:theme="paymentTheme(slip.payment_status)"
 								:label="__(slip.payment_status || 'Unpaid')"
@@ -123,8 +130,9 @@
 <script setup>
 import { inject, ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
 import { useRouter } from "vue-router"
-import { Autocomplete, Badge, LoadingIndicator, createListResource, frappeRequest } from "frappe-ui"
+import { Badge, LoadingIndicator, createListResource, frappeRequest } from "frappe-ui"
 
+import Autocomplete from "@/components/Autocomplete.vue"
 import BaseLayout from "@/components/BaseLayout.vue"
 import EmptyState from "@/components/EmptyState.vue"
 import SalarySlipItem from "@/components/SalarySlipItem.vue"

@@ -10,6 +10,7 @@
 					:device-unregistered="showDeviceBanner"
 					@require-device-registration="showDeviceModal = true"
 				/>
+				<TodayShiftCard />
 				<QuickLinks :items="visibleQuickLinks" :title="__('Quick Links')" />
 				<RequestPanel />
 			</div>
@@ -33,12 +34,12 @@ import DeviceRegistrationModal from "@/components/DeviceRegistrationModal.vue"
 import QuickLinks from "@/components/QuickLinks.vue"
 import BaseLayout from "@/components/BaseLayout.vue"
 import RequestPanel from "@/components/RequestPanel.vue"
+import TodayShiftCard from "@/components/TodayShiftCard.vue"
 import AttendanceIcon from "@/components/icons/AttendanceIcon.vue"
 import ShiftIcon from "@/components/icons/ShiftIcon.vue"
 import LeaveIcon from "@/components/icons/LeaveIcon.vue"
 import ExpenseIcon from "@/components/icons/ExpenseIcon.vue"
 import EmployeeAdvanceIcon from "@/components/icons/EmployeeAdvanceIcon.vue"
-import SalaryIcon from "@/components/icons/SalaryIcon.vue"
 import { getExtensionMethod, isModuleHidden, loadExtensions } from "@/data/extensions"
 
 const __ = inject("$translate")
@@ -62,11 +63,6 @@ const showDeviceBanner = computed(() => {
 
 const visibleQuickLinks = computed(() => {
 	const links = [
-		{
-			icon: markRaw(ShiftIcon),
-			title: __("My Schedule"),
-			route: "MyScheduleView",
-		},
 		hasHistoryModule.value && {
 			icon: markRaw(AttendanceIcon),
 			featherIcon: "clock",
@@ -114,12 +110,6 @@ const visibleQuickLinks = computed(() => {
 			title: __("Request an Advance"),
 			route: "EmployeeAdvanceFormView",
 			module: "EmployeeAdvances",
-		},
-		{
-			icon: markRaw(SalaryIcon),
-			title: __("View Salary Slips"),
-			route: "SalarySlipsDashboard",
-			module: "SalarySlips",
 		},
 	].filter(Boolean)
 

@@ -1002,10 +1002,44 @@ Close,Đóng
 (You),(Bạn)
 Support from {0},Hỗ trợ từ {0}
 Approval Progress,Tiến độ duyệt
+Claim History,Lịch sử chi phí
+No records found,Chưa có dữ liệu
+No records match the filters,Không có dữ liệu phù hợp với bộ lọc
+No check-ins yet,Chưa có lượt chấm công
+No attendance requests yet,Chưa có yêu cầu chấm công
+No shift requests yet,Chưa có yêu cầu đổi ca
+No shift assignments yet,Chưa có phân công ca
+No leave applications yet,Chưa có đơn xin nghỉ phép
+No expense claims yet,Chưa có phiếu chi phí
+No employee advances yet,Chưa có phiếu tạm ứng lương
+Shift Request History,Lịch sử yêu cầu đổi ca
+No expenses added,Chưa có khoản chi nào
+Could not load the form fields. Close this form and try again.,Không tải được các trường của biểu mẫu. Vui lòng đóng và thử lại.
+You have no advances,Bạn chưa có khoản tạm ứng nào
+No advances found,Không có khoản tạm ứng nào
+No taxes added,"Chưa thêm thuế, phí"
+You have no leaves allocated,Bạn chưa được cấp ngày phép
+You have no upcoming holidays,Sắp tới không có ngày lễ nào
+Attendance Dates,Ngày chấm công
+Leave Dates,Ngày nghỉ
+Shift Dates,Ngày làm ca
+Total Attendance Days,Tổng số ngày công
+Total Shift Days,Tổng số ngày làm ca
+Today's Shift,Ca hôm nay
+You have no shift today,Hôm nay bạn không có ca
+Submitted successfully,Đã gửi thành công
+Cancelled successfully,Đã hủy thành công
+Submission failed,Gửi không thành công
+Cancellation failed,Hủy không thành công
+Schedule,Lịch làm việc,Work Schedule
+Open,Chưa quyết định,Leave Application
+Network connection lost — check your connection and tap Submit again.,Mất kết nối mạng — kiểm tra mạng rồi bấm Gửi lại
+Network connection lost — check your connection and try again.,Mất kết nối mạng — kiểm tra mạng rồi thử lại
+No deductions,Không có khoản khấu trừ
+No earnings,Không có khoản thu nhập
 Search shift type...,Tìm loại ca...
 Search employee...,Tìm nhân viên...
 Search approver...,Tìm người duyệt...
 No matching shift types,Không có loại ca phù hợp
 No employees found,Không tìm thấy nhân viên
 No matching approver,Không có người duyệt phù hợp
-

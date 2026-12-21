@@ -30,7 +30,7 @@
 				<Badge
 					variant="subtle"
 					:theme="unifiedStatusTheme(item.approval_status || item.status)"
-					:label="__(item.approval_status || item.status || 'Pending')"
+					:label="__(item.approval_status || item.status || 'Pending', null, item.doctype)"
 					size="sm"
 				/>
 			</button>
@@ -65,6 +65,7 @@ import { useListUpdate } from "@/composables/realtime"
 import { getExtensionMethod, getExtensions, isModuleHidden, loadExtensions } from "@/data/extensions"
 
 const __ = inject("$translate")
+const dayjs = inject("$dayjs")
 const router = useRouter()
 const activeTab = ref("My Requests")
 const socket = inject("$socket")
@@ -80,24 +81,28 @@ function unifiedStatusTheme(status) {
 	return "orange"
 }
 
+const formatDate = (value) => (value ? dayjs(value).format("DD/MM/YYYY") : "")
+
+function formatDateRange(from, to) {
+	return from && to && from !== to ? `${formatDate(from)} → ${formatDate(to)}` : formatDate(from)
+}
+
 function formatUnifiedSummary(item) {
 	const d = item?.details || {}
 	if (item?.doctype === "Leave Application") {
 		const lt = d.leave_type ? __(d.leave_type, null, "Leave Type") : ""
-		const range = d.from_date && d.to_date && d.from_date !== d.to_date ? `${d.from_date} → ${d.to_date}` : d.from_date || ""
-		return [lt, range].filter(Boolean).join(" · ") || item.name
+		return [lt, formatDateRange(d.from_date, d.to_date)].filter(Boolean).join(" · ") || item.name
 	}
 	if (item?.doctype === "Shift Request") {
-		const range = d.from_date && d.to_date && d.from_date !== d.to_date ? `${d.from_date} → ${d.to_date}` : d.from_date || ""
-		return [d.shift_type, range].filter(Boolean).join(" · ") || item.name
+		return [d.shift_type, formatDateRange(d.from_date, d.to_date)].filter(Boolean).join(" · ") || item.name
 	}
 	if (item?.doctype === "Inno Attendance Correction") {
 		const ct = d.correction_type ? __(d.correction_type) : ""
-		return [d.attendance_date, ct].filter(Boolean).join(" · ") || item.name
+		return [formatDate(d.attendance_date), ct].filter(Boolean).join(" · ") || item.name
 	}
 	if (item?.doctype === "Inno Overtime Request") {
 		const hrs = d.requested_hours != null ? `${d.requested_hours}h` : ""
-		return [d.overtime_date, d.shift, hrs].filter(Boolean).join(" · ") || item.name
+		return [formatDate(d.overtime_date), d.shift, hrs].filter(Boolean).join(" · ") || item.name
 	}
 	return item?.name || ""
 }

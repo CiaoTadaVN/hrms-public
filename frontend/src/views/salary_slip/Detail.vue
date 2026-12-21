@@ -56,9 +56,10 @@
 							class="bg-white rounded-lg p-4 border border-gray-200 flex flex-col gap-2"
 							data-testid="mob-payslip-detail-summary"
 						>
-							<div class="flex flex-row items-center justify-between pb-2 border-b">
-								<span class="text-sm font-medium text-gray-700">{{ innoSlip.sheet_title || innoSlip.name }}</span>
+							<div class="flex flex-row items-center justify-between gap-2 pb-2 border-b">
+								<span class="text-sm font-medium text-gray-700 min-w-0 break-words">{{ innoSlip.sheet_title || innoSlip.name }}</span>
 								<Badge
+									class="whitespace-nowrap shrink-0"
 									variant="outline"
 									:theme="paymentTheme(innoSlip.payment_status)"
 									:label="__(innoSlip.payment_status || 'Unpaid')"
@@ -101,7 +102,7 @@
 									<span class="font-semibold text-gray-900 shrink-0">{{ formatVnd(line.final_amount) }}</span>
 								</div>
 							</template>
-							<p v-else class="text-xs text-gray-500">{{ __("No items") }}</p>
+							<p v-else class="text-xs text-gray-500">{{ __("No earnings") }}</p>
 						</div>
 
 						<div class="bg-white rounded-lg p-4 border border-gray-200 flex flex-col gap-2" data-testid="mob-payslip-deductions">
@@ -118,7 +119,7 @@
 									<span class="font-semibold text-gray-900 shrink-0">{{ formatVnd(line.final_amount) }}</span>
 								</div>
 							</template>
-							<p v-else class="text-xs text-gray-500">{{ __("No items") }}</p>
+							<p v-else class="text-xs text-gray-500">{{ __("No deductions") }}</p>
 						</div>
 					</template>
 				</div>

@@ -1,225 +1,226 @@
 <template>
-	<div
-		v-if="modelValue"
-		role="dialog"
-		aria-modal="true"
-		data-testid="mob-shift-sheet"
-		class="fixed inset-0 z-[10010] bg-gray-900/50 flex items-end justify-center"
-		@click.self="closeSheet"
-	>
-		<div class="bg-white rounded-t-2xl w-full sm:max-w-xl sm:mx-auto max-h-[88vh] overflow-y-auto p-4 pb-6 flex flex-col gap-3 shadow-xl">
-			<div class="flex items-center justify-between gap-2 pb-2 border-b border-gray-200">
-				<div class="min-w-0">
-					<h3 class="text-base font-bold text-gray-900 truncate">{{ shift?.shift_type || __("Shift Request") }}</h3>
-					<p class="text-xs text-gray-500">
-						{{ dayjs(date).format("DD/MM/YYYY") }}
-						<span v-if="shift?.start_time"> &middot; {{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}</span>
-					</p>
+	<!-- Ionic pages are stacking contexts: inside one, the app header and tab bar cover the sheet. -->
+	<Teleport to="body">
+		<div
+			v-if="modelValue"
+			role="dialog"
+			aria-modal="true"
+			data-testid="mob-shift-sheet"
+			class="fixed inset-0 z-[10010] bg-gray-900/50 flex items-end justify-center"
+			@click.self="closeSheet"
+		>
+			<div class="bg-white rounded-t-2xl w-full sm:max-w-xl sm:mx-auto max-h-[88vh] overflow-y-auto p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] flex flex-col gap-3 shadow-xl">
+				<div class="flex items-center justify-between gap-2 pb-2 border-b border-gray-200">
+					<div class="min-w-0">
+						<h3 class="text-base font-bold text-gray-900 truncate">{{ shift?.shift_type || __("Shift Request") }}</h3>
+						<p class="text-xs text-gray-500">
+							{{ dayjs(date).format("DD/MM/YYYY") }}
+							<span v-if="shift?.start_time"> &middot; {{ formatTime(shift.start_time) }} - {{ formatTime(shift.end_time) }}</span>
+						</p>
+					</div>
+					<button type="button" data-testid="mob-shift-sheet-close" class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100" :aria-label="__('Close')" @click="closeSheet">
+						<FeatherIcon name="x" class="w-5 h-5" />
+					</button>
 				</div>
-				<button type="button" data-testid="mob-shift-sheet-close" class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100" :aria-label="__('Close')" @click="closeSheet">
-					<FeatherIcon name="x" class="w-5 h-5" />
-				</button>
-			</div>
 
-			<div class="grid grid-cols-2 gap-1.5">
-				<button
-					v-for="tab in MODE_TABS"
-					:key="tab.id"
-					type="button"
-					:data-testid="`mob-shift-sheet-tab-${tab.id}`"
-					class="min-h-[44px] px-2 rounded-lg border text-xs font-semibold transition"
-					:class="mode === tab.id ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300'"
-					@click="mode = tab.id"
-				>
-					{{ tab.label }}
-				</button>
-			</div>
+				<div class="grid grid-cols-2 gap-1.5">
+					<button
+						v-for="tab in MODE_TABS"
+						:key="tab.id"
+						type="button"
+						:data-testid="`mob-shift-sheet-tab-${tab.id}`"
+						class="min-h-[44px] px-2 rounded-lg border text-xs font-semibold transition"
+						:class="mode === tab.id ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-300'"
+						@click="mode = tab.id"
+					>
+						{{ tab.label }}
+					</button>
+				</div>
 
-			<div v-if="hasDuplicatePending" role="alert" data-testid="mob-shift-sheet-duplicate-warning" class="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-900 font-medium">
-				{{ __("A pending request already exists for this date.") }}
-			</div>
+				<div v-if="hasDuplicatePending" role="alert" data-testid="mob-shift-sheet-duplicate-warning" class="rounded-lg bg-amber-50 border border-amber-300 p-3 text-xs text-amber-900 font-medium">
+					{{ __("A pending request already exists for this date.") }}
+				</div>
 
-			<template v-if="mode === 'leave'">
-				<label class="flex flex-col gap-1">
-					<span class="text-xs font-semibold text-gray-700">{{ __("Leave Type") }} <span class="text-red-600">*</span></span>
-					<select v-model="leaveType" data-testid="mob-shift-sheet-leave-type" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
-						<option value="">{{ __("Select Leave Type") }}</option>
-						<option v-for="lt in leaveTypeOptions" :key="lt" :value="lt">{{ __(lt, null, "Leave Type") }}</option>
-					</select>
-				</label>
-
-				<label class="flex items-center gap-2.5 min-h-[44px] cursor-pointer select-none">
-					<input v-model="hasMakeupShift" type="checkbox" data-testid="mob-shift-sheet-makeup-toggle" class="w-5 h-5 rounded border-gray-300 text-gray-900" />
-					<span class="text-sm font-medium text-gray-800">{{ __("Has makeup shift") }}</span>
-				</label>
-
-				<div v-if="hasMakeupShift" class="grid grid-cols-1 gap-2">
+				<template v-if="mode === 'leave'">
 					<label class="flex flex-col gap-1">
-						<span class="text-xs font-semibold text-gray-700">{{ __("Makeup Date") }}</span>
-						<input v-model="makeupDate" type="date" data-testid="mob-shift-sheet-makeup-date" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white" />
+						<span class="text-xs font-semibold text-gray-700">{{ __("Leave Type") }} <span class="text-red-600">*</span></span>
+						<select v-model="leaveType" data-testid="mob-shift-sheet-leave-type" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
+							<option value="">{{ __("Select Leave Type") }}</option>
+							<option v-for="lt in leaveTypeOptions" :key="lt" :value="lt">{{ __(lt, null, "Leave Type") }}</option>
+						</select>
 					</label>
+
+					<label class="flex items-center gap-2.5 min-h-[44px] cursor-pointer select-none">
+						<input v-model="hasMakeupShift" type="checkbox" data-testid="mob-shift-sheet-makeup-toggle" class="w-5 h-5 rounded border-gray-300 text-gray-900" />
+						<span class="text-sm font-medium text-gray-800">{{ __("Has makeup shift") }}</span>
+					</label>
+
+					<div v-if="hasMakeupShift" class="grid grid-cols-1 gap-2">
+						<label class="flex flex-col gap-1">
+							<span class="text-xs font-semibold text-gray-700">{{ __("Makeup Date") }}</span>
+							<input v-model="makeupDate" type="date" data-testid="mob-shift-sheet-makeup-date" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white" />
+						</label>
+						<div class="flex flex-col gap-1">
+							<span class="text-xs font-semibold text-gray-700">{{ __("Makeup Shift") }}</span>
+							<SearchableNativeSelect
+								v-model="makeupShiftType"
+								select-test-id="mob-shift-sheet-makeup-shift"
+								search-test-id="mob-shift-sheet-makeup-shift-search"
+								empty-test-id="mob-shift-sheet-makeup-shift-empty"
+								:options="makeupShiftOptions"
+								:placeholder-option="__('Select Shift Type')"
+								:search-placeholder="__('Search shift type...')"
+								:empty-message="__('No matching shift types')"
+								:reset-key="selectResetKey"
+							/>
+						</div>
+					</div>
+				</template>
+
+				<template v-else-if="mode === 'swap'">
+					<label class="flex flex-col gap-1">
+						<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Date") }}</span>
+						<input v-model="targetDate" type="date" data-testid="mob-shift-sheet-target-date" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white" />
+					</label>
+
 					<div class="flex flex-col gap-1">
-						<span class="text-xs font-semibold text-gray-700">{{ __("Makeup Shift") }}</span>
+						<span class="text-xs font-semibold text-gray-700">{{ __("Colleague") }} <span class="text-red-600">*</span></span>
+						<Autocomplete
+							:modelValue="targetEmployee"
+							:options="colleaguePickerOptions"
+							:placeholder="__('Select employee...')"
+							:search-placeholder="__('Search colleague...')"
+							search-test-id="mob-shift-sheet-colleague-search"
+							list-test-id="mob-shift-sheet-target-employee"
+							popover-class="!z-[10020]"
+							ignore-accents
+							@update:modelValue="(v) => (targetEmployee = v?.value || '')"
+						/>
+						<label class="flex items-center gap-2 text-xs text-gray-700 min-h-[44px] cursor-pointer">
+							<input
+								v-model="includeOtherBranches"
+								type="checkbox"
+								data-testid="mob-shift-sheet-include-other-branches"
+								class="w-4 h-4 rounded border-gray-300"
+							/>
+							<span>{{ __("Include other branches") }}</span>
+						</label>
+					</div>
+
+					<p
+						v-if="isCrossBranchSwap"
+						data-testid="mob-shift-sheet-cross-branch-notice"
+						class="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2"
+					>
+						{{ __("Cross-branch shift swap requires approval from both branch managers (2 steps).") }}
+					</p>
+
+					<label class="flex flex-col gap-1">
+						<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Shift") }} <span class="text-red-600">*</span></span>
+						<select v-model="targetAssignment" data-testid="mob-shift-sheet-target-shift" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white">
+							<option value="">{{ __("Select shift") }}</option>
+							<option v-for="sa in targetShifts" :key="sa.name" :value="sa.name">{{ sa.shift_type }}</option>
+						</select>
+					</label>
+					<p v-if="targetEmployee && !loadingTargetShifts && targetShifts.length === 0" data-testid="mob-shift-sheet-empty-colleague-shift" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+						{{ __("This colleague has no scheduled shift on the selected date.") }}
+					</p>
+				</template>
+
+				<template v-else-if="mode === 'handover'">
+					<div class="flex flex-col gap-1">
+						<span class="text-xs font-semibold text-gray-700">{{ __("Handover to") }} <span class="text-red-600">*</span></span>
 						<SearchableNativeSelect
-							v-model="makeupShiftType"
-							select-test-id="mob-shift-sheet-makeup-shift"
-							search-test-id="mob-shift-sheet-makeup-shift-search"
-							empty-test-id="mob-shift-sheet-makeup-shift-empty"
-							:options="makeupShiftOptions"
+							v-model="targetEmployee"
+							select-test-id="mob-shift-sheet-handover-employee"
+							search-test-id="mob-shift-sheet-handover-search"
+							empty-test-id="mob-shift-sheet-handover-empty"
+							:options="handoverOptions"
+							:placeholder-option="__('Select employee...')"
+							:search-placeholder="__('Search employee...')"
+							:empty-message="__('No employees found')"
+							:reset-key="selectResetKey"
+						/>
+						<span v-if="!loadingColleagues && freeColleagues.length === 0" class="text-xs text-gray-500">
+							{{ __("No free colleagues available for this shift.") }}
+						</span>
+					</div>
+				</template>
+
+				<template v-else-if="mode === 'change_shift'">
+					<div class="flex flex-col gap-1">
+						<span class="text-xs font-semibold text-gray-700">{{ __("Proposed Shift") }} <span class="text-red-600">*</span></span>
+						<SearchableNativeSelect
+							v-model="newShiftType"
+							select-test-id="mob-shift-sheet-new-shift"
+							search-test-id="mob-shift-sheet-new-shift-search"
+							empty-test-id="mob-shift-sheet-new-shift-empty"
+							:options="changeShiftOptions"
 							:placeholder-option="__('Select Shift Type')"
 							:search-placeholder="__('Search shift type...')"
 							:empty-message="__('No matching shift types')"
 							:reset-key="selectResetKey"
 						/>
 					</div>
-				</div>
-			</template>
-
-			<template v-else-if="mode === 'swap'">
-				<label class="flex flex-col gap-1">
-					<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Date") }}</span>
-					<input v-model="targetDate" type="date" data-testid="mob-shift-sheet-target-date" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white" />
-				</label>
+				</template>
 
 				<div class="flex flex-col gap-1">
-					<span class="text-xs font-semibold text-gray-700">{{ __("Colleague") }} <span class="text-red-600">*</span></span>
-					<input
-						v-model="colleagueSearch"
-						type="search"
-						data-testid="mob-shift-sheet-colleague-search"
-						:placeholder="__('Search colleague...')"
-						class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white"
-					/>
-					<label class="flex items-center gap-2 text-xs text-gray-700 min-h-[44px] cursor-pointer">
-						<input
-							v-model="includeOtherBranches"
-							type="checkbox"
-							data-testid="mob-shift-sheet-include-other-branches"
-							class="w-4 h-4 rounded border-gray-300"
-						/>
-						<span>{{ __("Include other branches") }}</span>
-					</label>
-					<select v-model="targetEmployee" data-testid="mob-shift-sheet-target-employee" class="min-h-[44px] rounded-lg border border-gray-300 px-3 text-sm bg-white">
-						<option value="">{{ __("Select employee...") }}</option>
-						<option v-for="emp in filteredColleagues" :key="emp.name" :value="emp.name">
-							{{ includeOtherBranches && emp.branch ? `${emp.employee_name || emp.name} (${emp.branch})` : emp.employee_name || emp.name }}
-						</option>
-					</select>
-				</div>
-
-				<p
-					v-if="isCrossBranchSwap"
-					data-testid="mob-shift-sheet-cross-branch-notice"
-					class="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2"
-				>
-					{{ __("Cross-branch shift swap requires approval from both branch managers (2 steps).") }}
-				</p>
-
-				<label class="flex flex-col gap-1">
-					<span class="text-xs font-semibold text-gray-700">{{ __("Colleague Shift") }} <span class="text-red-600">*</span></span>
-					<select v-model="targetAssignment" data-testid="mob-shift-sheet-target-shift" class="min-h-[44px] rounded-lg border border-gray-300 px-2.5 text-sm bg-white">
-						<option value="">{{ __("Select shift") }}</option>
-						<option v-for="sa in targetShifts" :key="sa.name" :value="sa.name">{{ sa.shift_type }}</option>
-					</select>
-				</label>
-				<p v-if="targetEmployee && !loadingTargetShifts && targetShifts.length === 0" data-testid="mob-shift-sheet-empty-colleague-shift" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-					{{ __("This colleague has no scheduled shift on the selected date.") }}
-				</p>
-			</template>
-
-			<template v-else-if="mode === 'handover'">
-				<div class="flex flex-col gap-1">
-					<span class="text-xs font-semibold text-gray-700">{{ __("Handover to") }} <span class="text-red-600">*</span></span>
+					<span class="text-xs font-semibold text-gray-700">{{ __("Approver") }}</span>
 					<SearchableNativeSelect
-						v-model="targetEmployee"
-						select-test-id="mob-shift-sheet-handover-employee"
-						search-test-id="mob-shift-sheet-handover-search"
-						empty-test-id="mob-shift-sheet-handover-empty"
-						:options="handoverOptions"
-						:placeholder-option="__('Select employee...')"
-						:search-placeholder="__('Search employee...')"
-						:empty-message="__('No employees found')"
-						:reset-key="selectResetKey"
-					/>
-					<span v-if="!loadingColleagues && freeColleagues.length === 0" class="text-xs text-gray-500">
-						{{ __("No free colleagues available for this shift.") }}
-					</span>
-				</div>
-			</template>
-
-			<template v-else-if="mode === 'change_shift'">
-				<div class="flex flex-col gap-1">
-					<span class="text-xs font-semibold text-gray-700">{{ __("Proposed Shift") }} <span class="text-red-600">*</span></span>
-					<SearchableNativeSelect
-						v-model="newShiftType"
-						select-test-id="mob-shift-sheet-new-shift"
-						search-test-id="mob-shift-sheet-new-shift-search"
-						empty-test-id="mob-shift-sheet-new-shift-empty"
-						:options="changeShiftOptions"
-						:placeholder-option="__('Select Shift Type')"
-						:search-placeholder="__('Search shift type...')"
-						:empty-message="__('No matching shift types')"
+						v-model="approver"
+						select-test-id="mob-shift-sheet-approver"
+						search-test-id="mob-shift-sheet-approver-search"
+						empty-test-id="mob-shift-sheet-approver-empty"
+						:options="approverOptions"
+						:placeholder-option="__('Select approver')"
+						:search-placeholder="__('Search approver...')"
+						:empty-message="__('No matching approver')"
 						:reset-key="selectResetKey"
 					/>
 				</div>
-			</template>
 
-			<div class="flex flex-col gap-1">
-				<span class="text-xs font-semibold text-gray-700">{{ __("Approver") }}</span>
-				<SearchableNativeSelect
-					v-model="approver"
-					select-test-id="mob-shift-sheet-approver"
-					search-test-id="mob-shift-sheet-approver-search"
-					empty-test-id="mob-shift-sheet-approver-empty"
-					:options="approverOptions"
-					:placeholder-option="__('Select approver')"
-					:search-placeholder="__('Search approver...')"
-					:empty-message="__('No matching approver')"
-					:reset-key="selectResetKey"
-				/>
-			</div>
+				<label class="flex flex-col gap-1">
+					<span class="text-xs font-semibold text-gray-700">{{ __("Reason") }}</span>
+					<textarea v-model="reason" rows="2" data-testid="mob-shift-sheet-reason" :placeholder="__('Enter reason...')" class="w-full rounded-lg border border-gray-300 p-2.5 text-sm bg-white"></textarea>
+				</label>
 
-			<label class="flex flex-col gap-1">
-				<span class="text-xs font-semibold text-gray-700">{{ __("Reason") }}</span>
-				<textarea v-model="reason" rows="2" data-testid="mob-shift-sheet-reason" :placeholder="__('Enter reason...')" class="w-full rounded-lg border border-gray-300 p-2.5 text-sm bg-white"></textarea>
-			</label>
+				<div data-testid="mob-shift-sheet-summary" class="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2.5 text-xs text-blue-950 font-medium leading-relaxed">
+					{{ summaryLine }}
+				</div>
+				<p v-if="submitError" class="text-xs font-medium text-red-600 whitespace-pre-line">{{ submitError }}</p>
 
-			<div data-testid="mob-shift-sheet-summary" class="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2.5 text-xs text-blue-950 font-medium leading-relaxed">
-				{{ summaryLine }}
-			</div>
-			<p v-if="submitError" class="text-xs font-medium text-red-600 whitespace-pre-line">{{ submitError }}</p>
-
-			<div class="flex items-center gap-2 pt-1">
-				<Button
-					variant="outline"
-					data-testid="mob-shift-sheet-footer-close"
-					class="min-h-[44px] flex-1 text-sm font-semibold"
-					:disabled="submitting"
-					@click="closeSheet"
-				>
-					{{ __("Close") }}
-				</Button>
-				<Button
-					variant="solid"
-					data-testid="mob-shift-sheet-submit"
-					class="min-h-[44px] flex-1 text-sm font-semibold !bg-[#00873a] hover:!bg-[#006d2e] !text-white disabled:opacity-50"
-					:loading="submitting"
-					:disabled="submitting || hasDuplicatePending"
-					@click="submitRequest"
-				>
-					{{ __("Submit Request") }}
-				</Button>
+				<div class="flex items-center gap-2 pt-1">
+					<Button
+						variant="outline"
+						data-testid="mob-shift-sheet-footer-close"
+						class="min-h-[44px] flex-1 text-sm font-semibold"
+						:disabled="submitting"
+						@click="closeSheet"
+					>
+						{{ __("Close") }}
+					</Button>
+					<Button
+						variant="solid"
+						data-testid="mob-shift-sheet-submit"
+						class="min-h-[44px] flex-1 text-sm font-semibold !bg-[#00873a] hover:!bg-[#006d2e] !text-white disabled:opacity-50"
+						:loading="submitting"
+						:disabled="submitting || hasDuplicatePending"
+						@click="submitRequest"
+					>
+						{{ __("Submit Request") }}
+					</Button>
+				</div>
 			</div>
 		</div>
-	</div>
+	</Teleport>
 </template>
 
 <script setup>
 import { computed, inject, ref, watch } from "vue"
 import { FeatherIcon, frappeRequest, toast } from "frappe-ui"
-import { getExtensionMethod } from "@/data/extensions"
-import { normalizeViText } from "@/utils/vietnameseSearch"
+import Autocomplete from "@/components/Autocomplete.vue"
 import SearchableNativeSelect from "./SearchableNativeSelect.vue"
+import { getExtensionMethod } from "@/data/extensions"
 
 const props = defineProps({
 	modelValue: { type: Boolean, default: false },
@@ -252,7 +253,6 @@ const shiftTypeOptions = ref([])
 const leaveApprovers = ref([])
 const shiftApprovers = ref([])
 const colleagueOptions = ref([])
-const colleagueSearch = ref("")
 const includeOtherBranches = ref(false)
 const freeColleagues = ref([])
 const targetShifts = ref([])
@@ -262,18 +262,12 @@ let targetShiftReqId = 0
 const pendingLeaveExists = ref(false)
 const pendingShiftExists = ref(false)
 
-const filteredColleagues = computed(() => {
-	const q = normalizeViText(colleagueSearch.value)
-	if (!q) return colleagueOptions.value
-	return colleagueOptions.value.filter(
-		(e) =>
-			e.name === targetEmployee.value ||
-			normalizeViText(e.employee_name).includes(q) ||
-			normalizeViText(e.name).includes(q)
-	)
-})
-
-const selectResetKey = computed(() => `${props.modelValue}-${mode.value}`)
+const colleaguePickerOptions = computed(() =>
+	colleagueOptions.value.map((e) => {
+		const name = e.employee_name || e.name
+		return { label: includeOtherBranches.value && e.branch ? `${name} (${e.branch})` : name, value: e.name }
+	})
+)
 
 const MODE_TABS = computed(() => [
 	{ id: "leave", label: __("Leave") },
@@ -283,6 +277,7 @@ const MODE_TABS = computed(() => [
 ])
 const activeApprovers = computed(() => (mode.value === "leave" ? leaveApprovers.value : shiftApprovers.value))
 const availableChangeShiftTypes = computed(() => shiftTypeOptions.value.filter((st) => st.name !== props.shift?.shift_type))
+const selectResetKey = computed(() => `${props.modelValue}-${mode.value}`)
 const makeupShiftOptions = computed(() =>
 	shiftTypeOptions.value.map((st) => ({ value: st.name, label: st.name, searchText: st.name }))
 )
@@ -393,7 +388,6 @@ function resetForm() {
 	makeupDate.value = ""
 	makeupShiftType.value = ""
 	targetEmployee.value = ""
-	colleagueSearch.value = ""
 	includeOtherBranches.value = false
 	targetDate.value = props.date || ""
 	targetAssignment.value = ""

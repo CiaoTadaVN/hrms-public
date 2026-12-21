@@ -177,6 +177,7 @@ import { IonContent, IonHeader, IonPage, onIonViewWillEnter } from "@ionic/vue"
 import { Badge, FeatherIcon, frappeRequest, LoadingIndicator, toast } from "frappe-ui"
 import { getExtensionMethod, loadExtensions } from "@/data/extensions"
 import SearchableNativeSelect from "@/components/SearchableNativeSelect.vue"
+import { isNetworkError } from "@/utils/formatters"
 
 const CORRECTION_TYPES = ["Missing In", "Missing Out", "Missing Both"]
 const __ = inject("$translate")
@@ -228,7 +229,12 @@ const isOutOvernight = computed(() =>
 
 const formatExisting = (val) => (val ? dayjs(val).format("DD/MM HH:mm:ss") : __("None"))
 const toFrappeDatetime = (localVal) => (localVal ? dayjs(localVal).format("YYYY-MM-DD HH:mm:ss") : null)
-const formatErrorMessage = (err, fallback) => {
+const formatErrorMessage = (err, fallback, { isSubmit = false } = {}) => {
+	if (isNetworkError(err)) {
+		return isSubmit
+			? __("Network connection lost — check your connection and tap Submit again.")
+			: __("Network connection lost — check your connection and try again.")
+	}
 	const raw =
 		Array.isArray(err?.messages) && err.messages.length > 0
 			? err.messages.filter(Boolean).join("\n")
@@ -342,7 +348,7 @@ async function submitCorrection() {
 		toast({ title: __("Success"), text: __("Attendance correction submitted."), icon: "check-circle", position: "bottom-center", iconClasses: "text-green-500" })
 		router.replace({ name: "InnoAttendanceCorrectionDetailView", params: { name: created.name } })
 	} catch (err) {
-		submitError.value = formatErrorMessage(err, __("Request failed."))
+		submitError.value = formatErrorMessage(err, __("Request failed."), { isSubmit: true })
 	} finally {
 		submitting.value = false
 	}

@@ -248,6 +248,14 @@ const currency = computed(() => {
 
 const fieldsWithValues = computed(() => {
 	return props.fields.filter((field) => {
+		// a leave under a workflow is placed by its workflow state, not by the stock status
+		if (
+			field.fieldname === "status" &&
+			document.doc?.doctype === "Leave Application" &&
+			document.doc?.workflow_state
+		)
+			return false
+
 		if (field.fieldtype === "Currency") {
 			field.value = formatCurrency(
 				document.doc?.[field.fieldname],
@@ -279,9 +287,7 @@ const getSuccessMessage = ({ status = "", docstatus = 0 }) => {
 	if (status) {
 		return __("{0} successfully!", [__(status)])
 	} else if (docstatus) {
-		return __("Document {0} successfully!", [
-			docstatus === 1 ? __("submitted") : __("cancelled")]
-		)
+		return docstatus === 1 ? __("Submitted successfully") : __("Cancelled successfully")
 	}
 }
 
@@ -289,7 +295,7 @@ const getFailureMessage = ({ status = "", docstatus = 0 }) => {
 	if (status) {
 		return __("{0} failed!", [status === __("Approved") ? __("Approval") : __("Rejection")])
 	} else if (docstatus) {
-		return __('Document {0} failed!', [docstatus === 1 ? __("submission") : __("cancellation")])
+		return docstatus === 1 ? __("Submission failed") : __("Cancellation failed")
 	}
 }
 
