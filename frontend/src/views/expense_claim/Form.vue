@@ -129,6 +129,7 @@ const visibleFields = computed(() => {
 
 	const first = fields.findIndex((field) => field.fieldname === "accounting_details")
 	const last = fields.findIndex((field) => field.fieldname === "cost_center")
+	if (first === -1) return fields
 	return fields.map((field, idx) =>
 		idx >= first && idx <= last ? { ...field, hidden: true } : field
 	)
