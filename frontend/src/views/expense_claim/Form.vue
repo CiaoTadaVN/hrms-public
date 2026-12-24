@@ -6,7 +6,7 @@
 				doctype="Expense Claim"
 				v-model="expenseClaim"
 				:isSubmittable="true"
-				:fields="formFields.data"
+				:fields="visibleFields"
 				:id="props.id"
 				:tabbedView="true"
 				:tabs="tabs"
@@ -19,6 +19,7 @@
 						v-model:expenseClaim="expenseClaim"
 						:currency="currency"
 						:isReadOnly="isReadOnly || isFormReadOnly"
+						:showAccountingFields="showAccountingFields"
 						@addExpenseItem="addExpenseItem"
 						@updateExpenseItem="updateExpenseItem"
 						@deleteExpenseItem="deleteExpenseItem"
@@ -27,6 +28,7 @@
 
 				<template #taxes="{ isFormReadOnly }">
 					<ExpenseTaxesTable
+						v-if="showAccountingFields"
 						v-model:expenseClaim="expenseClaim"
 						:currency="currency"
 						:isReadOnly="isReadOnly || isFormReadOnly"
@@ -111,6 +113,28 @@ const formFields = createResource({
 formFields.reload()
 
 // resources
+const submitPermission = createResource({
+	url: "hrms.api.has_submit_permission",
+	params: { doctype: "Expense Claim", docname: props.id || "" },
+	auto: true,
+})
+
+// accounting fields are only for users who can submit the claim, by role or because it is shared with them
+const showAccountingFields = computed(() => Boolean(submitPermission.data))
+
+// hide instead of removing: FormView splits the tabs by the position of each tab's last field
+const visibleFields = computed(() => {
+	const fields = formFields.data
+	if (showAccountingFields.value) return fields
+
+	const first = fields.findIndex((field) => field.fieldname === "accounting_details")
+	const last = fields.findIndex((field) => field.fieldname === "cost_center")
+	if (first === -1) return fields
+	return fields.map((field, idx) =>
+		idx >= first && idx <= last ? { ...field, hidden: true } : field
+	)
+})
+
 const advances = createResource({
 	url: "hrms.hr.doctype.expense_claim.expense_claim.get_advances",
 	params: { employee: currEmployee.value },
