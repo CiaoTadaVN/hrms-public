@@ -804,3 +804,9 @@ def get_allowed_states_for_workflow(workflow: dict, user_id: str) -> list[str]:
 @frappe.whitelist()
 def get_permitted_fields_for_write(doctype: str) -> list[str]:
 	return get_permitted_fields(doctype, permission_type="write")
+
+
+@frappe.whitelist()
+def has_submit_permission(doctype: str, docname: str = "") -> bool:
+	# without a document, Frappe counts a share on any other document of the same type
+	return frappe.has_permission(doctype, "submit", docname or None, ignore_share_permissions=not docname)
