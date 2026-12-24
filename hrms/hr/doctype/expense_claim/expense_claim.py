@@ -491,7 +491,7 @@ def get_expense_claim_account_and_cost_center(expense_claim_type, company):
 
 
 @frappe.whitelist()
-def get_expense_claim_account(expense_claim_type, company):
+def get_expense_claim_account(expense_claim_type: str | None, company: str | None):
 	account = frappe.db.get_value(
 		"Expense Claim Account", {"parent": expense_claim_type, "company": company}, "default_account"
 	)
@@ -499,7 +499,7 @@ def get_expense_claim_account(expense_claim_type, company):
 		frappe.throw(
 			_("Set the default account for the {0} {1}").format(
 				frappe.bold(_("Expense Claim Type")),
-				get_link_to_form("Expense Claim Type", expense_claim_type),
+				get_link_to_form("Expense Claim Type", expense_claim_type, _(expense_claim_type)),
 			)
 		)
 

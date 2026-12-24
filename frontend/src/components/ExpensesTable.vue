@@ -37,7 +37,7 @@
 								{{ __(item.expense_type) }}
 							</div>
 							<div class="text-xs font-normal text-gray-500">
-								<span>
+								<span v-if="showAccountingFields">
 									{{
 										__("{0}: {1}", [
 											__("Sanctioned"),
@@ -45,7 +45,7 @@
 										])
 									}}
 								</span>
-								<span class="whitespace-pre"> &middot; </span>
+								<span v-if="showAccountingFields" class="whitespace-pre"> &middot; </span>
 								<span class="whitespace-nowrap" v-if="item.expense_date">
 									{{ dayjs(item.expense_date).format("D MMM") }}
 								</span>
@@ -89,7 +89,7 @@
 							:fieldtype="field.fieldtype"
 							:fieldname="field.fieldname"
 							:options="field.options"
-							:hidden="field.hidden"
+							:hidden="isFieldHidden(field)"
 							:reqd="field.reqd"
 							:default="field.default"
 							:readOnly="field.read_only || isReadOnly"
@@ -158,6 +158,10 @@ const props = defineProps({
 		type: Boolean,
 		default: false,
 	},
+	showAccountingFields: {
+		type: Boolean,
+		default: true,
+	},
 })
 const emit = defineEmits([
 	"add-expense-item",
@@ -188,6 +192,14 @@ const deleteExpenseItem = () => {
 }
 
 const updateExpenseItem = () => {
+	if (!props.showAccountingFields) {
+		// the claimant cannot see this value: keep what the approver set until the amount changes
+		const amount = parseFloat(expenseItem.value.amount)
+		const saved = props.expenseClaim.expenses?.[editingIdx.value]
+		expenseItem.value.sanctioned_amount =
+			parseFloat(saved?.amount) === amount ? saved.sanctioned_amount : amount
+	}
+
 	if (editingIdx.value === null) {
 		emit("add-expense-item", expenseItem.value)
 	} else {
@@ -212,6 +224,18 @@ const expensesTableFields = createResource({
 	},
 })
 expensesTableFields.reload()
+
+const accountingFields = [
+	"sanctioned_amount",
+	"accounting_dimensions_section",
+	"cost_center",
+	"project",
+]
+
+function isFieldHidden(field) {
+	if (field.hidden) return true
+	return !props.showAccountingFields && accountingFields.includes(field.fieldname)
+}
 
 const modalTitle = computed(() => {
 	if (props.isReadOnly) return __("Expense Item")
