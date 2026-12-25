@@ -14,9 +14,18 @@ from erpnext.accounts.doctype.journal_entry.journal_entry import get_default_ban
 import hrms
 from hrms.hr.utils import validate_active_employee
 
+ACCOUNTING_ROLES = {"Accountant", "Accounts User", "Accounts Manager"}
+
 
 class EmployeeAdvanceOverPayment(frappe.ValidationError):
 	pass
+
+
+def has_accounting_access(doc: Document | str | None = None) -> bool:
+	if ACCOUNTING_ROLES.intersection(frappe.get_roles()):
+		return True
+	# role based on purpose: access to accounting data comes from role configuration, not document shares
+	return frappe.has_permission("Employee Advance", "submit", doc=doc, ignore_share_permissions=True)
 
 
 class EmployeeAdvance(Document):
@@ -24,11 +33,14 @@ class EmployeeAdvance(Document):
 		self.get("__onload").make_payment_via_journal_entry = frappe.db.get_single_value(
 			"Accounts Settings", "make_payment_via_journal_entry"
 		)
+		self.get("__onload").can_edit_accounting_fields = has_accounting_access(self)
 
 	def validate(self):
 		validate_active_employee(self.employee)
 		self.validate_exchange_rate()
 		self.set_status()
+		# must run before set_pending_amount, which filters on posting_date
+		self.enforce_posting_date()
 		self.set_pending_amount()
 
 	def before_submit(self):
@@ -50,6 +62,8 @@ class EmployeeAdvance(Document):
 		self.ignore_linked_doctypes = ("GL Entry", "Payment Ledger Entry")
 		self.check_linked_payment_entry()
 		self.set_status(update=True)
+		# the Desk cancel response skips onload, and the form hides the accounting fields without this value
+		self.set_onload("can_edit_accounting_fields", has_accounting_access(self))
 
 	def on_update(self):
 		self.publish_update()
@@ -60,6 +74,13 @@ class EmployeeAdvance(Document):
 	def publish_update(self):
 		employee_user = frappe.db.get_value("Employee", self.employee, "user_id", cache=True)
 		hrms.refetch_resource("hrms:employee_advance_balance", employee_user)
+
+	def enforce_posting_date(self):
+		if has_accounting_access(self):
+			return
+		# advance_account needs no reset: its fetch_from already restores the company default
+		before = self.get_doc_before_save()
+		self.posting_date = before.posting_date if before else nowdate()
 
 	def validate_exchange_rate(self):
 		if not self.exchange_rate:
@@ -200,6 +221,28 @@ class EmployeeAdvance(Document):
 		if frappe.db.get_single_value("HR Settings", "unlink_payment_on_cancellation_of_employee_advance"):
 			remove_ref_doc_link_from_pe(self.doctype, self.name)
 			update_accounting_ledgers_after_reference_removal(self.doctype, self.name)
+
+
+@frappe.whitelist()
+def can_edit_accounting_fields(docname: str = "") -> bool:
+	return has_accounting_access(docname or None)
+
+
+@frappe.whitelist()
+def get_advance_currency(employee: str) -> str | None:
+	frappe.has_permission("Employee Advance", "create", throw=True)
+
+	currency = frappe.db.get_value(
+		"Salary Structure Assignment",
+		{"employee": employee, "docstatus": 1},
+		"currency",
+		order_by="from_date desc",
+	)
+	if currency:
+		return currency
+
+	company = frappe.db.get_value("Employee", employee, "company")
+	return erpnext.get_company_currency(company)
 
 
 @frappe.whitelist()

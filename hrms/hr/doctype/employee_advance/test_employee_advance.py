@@ -2,15 +2,18 @@
 # See license.txt
 
 import frappe
+from frappe.desk.form.load import run_onload
 from frappe.tests.utils import FrappeTestCase, change_settings
-from frappe.utils import flt, nowdate
+from frappe.utils import add_days, flt, getdate, nowdate
 
 import erpnext
 from erpnext.setup.doctype.employee.test_employee import make_employee
 
 from hrms.hr.doctype.employee_advance.employee_advance import (
 	EmployeeAdvanceOverPayment,
+	can_edit_accounting_fields,
 	create_return_through_additional_salary,
+	get_advance_currency,
 	make_bank_entry,
 	make_return_entry,
 )
@@ -373,3 +376,151 @@ def get_advances_for_claim(claim, advance_name, amount=None):
 		)
 
 	return claim
+
+
+class TestEmployeeAdvanceAccountingAccess(FrappeTestCase):
+	"""Only accounting roles, and users whose role can submit an advance, set its accounting fields."""
+
+	def setUp(self):
+		self.company, self.default_account = frappe.db.get_value(
+			"Company",
+			{"default_employee_advance_account": ("is", "set")},
+			["name", "default_employee_advance_account"],
+		)
+		self.currency = erpnext.get_company_currency(self.company)
+		self.past_date = getdate(add_days(nowdate(), -30))
+
+		self.staff, self.staff_employee = self.make_persona("staff")
+		self.accountant, self.accountant_employee = self.make_persona("accountant", "Accountant")
+		self.approver, self.approver_employee = self.make_persona("approver", "Expense Approver")
+		if frappe.db.has_column("User", "custom_access_mode"):
+			# with branch permissions, a user without a branch is otherwise limited to self-service rights
+			frappe.db.set_value("User", self.approver, "custom_access_mode", "Company Wide")
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+
+	def make_persona(self, label, role=None):
+		user = f"advance-{label}@example.com"
+		employee = make_employee(user, company=self.company)
+		if role:
+			frappe.get_doc("User", user).add_roles(role)
+		return user, employee
+
+	def new_advance(self, employee, **values):
+		return frappe.get_doc(
+			{
+				"doctype": "Employee Advance",
+				"employee": employee,
+				"company": self.company,
+				"purpose": "For site visit",
+				"currency": self.currency,
+				"exchange_rate": 1,
+				"advance_amount": 1000,
+				"posting_date": self.past_date,
+				**values,
+			}
+		)
+
+	def test_staff_insert_is_dated_today_on_the_company_advance_account(self):
+		other_account = frappe.db.get_value(
+			"Account",
+			{
+				"company": self.company,
+				"root_type": "Asset",
+				"is_group": 0,
+				"account_currency": self.currency,
+				"name": ("!=", self.default_account),
+			},
+		)
+		frappe.set_user(self.staff)
+
+		advance = self.new_advance(self.staff_employee, advance_account=other_account)
+		advance.insert(ignore_permissions=True)
+		advance.reload()
+
+		self.assertEqual(advance.posting_date, getdate(nowdate()))
+		self.assertEqual(advance.advance_account, self.default_account)
+
+	def test_staff_update_keeps_the_stored_date(self):
+		advance = self.new_advance(self.staff_employee).insert()
+		frappe.set_user(self.staff)
+
+		advance.posting_date = nowdate()
+		advance.purpose = "For client visit"
+		advance.save(ignore_permissions=True)
+		advance.reload()
+
+		self.assertEqual(advance.posting_date, self.past_date)
+		self.assertEqual(advance.purpose, "For client visit")
+
+	def test_accountant_and_expense_approver_keep_a_past_date(self):
+		for user, employee in (
+			(self.accountant, self.accountant_employee),
+			(self.approver, self.approver_employee),
+		):
+			with self.subTest(user=user):
+				frappe.set_user(user)
+				advance = self.new_advance(employee)
+				advance.insert(ignore_permissions=True)
+				advance.reload()
+				run_onload(advance)
+
+				self.assertEqual(advance.posting_date, self.past_date)
+				self.assertTrue(advance.get("__onload").can_edit_accounting_fields)
+
+	def test_only_accounting_personas_can_edit_accounting_fields(self):
+		for user, expected in ((self.staff, False), (self.accountant, True), (self.approver, True)):
+			with self.subTest(user=user):
+				frappe.set_user(user)
+				self.assertIs(can_edit_accounting_fields(), expected)
+
+	def test_submit_share_does_not_open_accounting_fields(self):
+		advance = self.new_advance(self.staff_employee).insert()
+		frappe.share.add("Employee Advance", advance.name, self.staff, write=1, submit=1)
+		frappe.set_user(self.staff)
+
+		# the share grants submit on the document, which is not accounting access
+		self.assertTrue(frappe.has_permission("Employee Advance", "submit", advance.name))
+		self.assertFalse(can_edit_accounting_fields(advance.name))
+		self.assertFalse(can_edit_accounting_fields())
+
+		run_onload(advance)
+		self.assertFalse(advance.get("__onload").can_edit_accounting_fields)
+
+		advance.posting_date = nowdate()
+		advance.save(ignore_permissions=True)
+		advance.reload()
+		self.assertEqual(advance.posting_date, self.past_date)
+
+	def test_currency_without_a_submitted_assignment_is_the_company_currency(self):
+		frappe.set_user(self.staff)
+
+		self.assertEqual(get_advance_currency(self.staff_employee), self.currency)
+
+	def test_currency_comes_from_the_latest_submitted_assignment(self):
+		for currency, from_date, docstatus in (
+			("EUR", "2020-01-01", 1),
+			("USD", "2021-01-01", 1),
+			("EUR", "2022-01-01", 0),
+		):
+			frappe.get_doc(
+				{
+					"doctype": "Salary Structure Assignment",
+					"name": f"advance-assignment-{from_date}",
+					"employee": self.staff_employee,
+					"company": self.company,
+					"currency": currency,
+					"from_date": from_date,
+					"docstatus": docstatus,
+				}
+			).db_insert()
+		frappe.set_user(self.staff)
+
+		self.assertEqual(get_advance_currency(self.staff_employee), "USD")
+
+	def test_currency_lookup_needs_create_permission(self):
+		frappe.set_user("Guest")
+
+		self.assertRaises(frappe.PermissionError, get_advance_currency, self.staff_employee)
