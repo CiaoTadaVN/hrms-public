@@ -41,6 +41,8 @@ frappe.ui.form.on("Employee Advance", {
 	},
 
 	refresh: function (frm) {
+		frm.trigger("toggle_accounting_fields");
+
 		if (
 			frm.doc.docstatus === 1 &&
 			flt(frm.doc.paid_amount) < flt(frm.doc.advance_amount) &&
@@ -95,6 +97,35 @@ frappe.ui.form.on("Employee Advance", {
 				);
 			}
 		}
+	},
+
+	toggle_accounting_fields: function (frm) {
+		const show = function (allowed) {
+			frm.toggle_display(
+				[
+					"posting_date",
+					"advance_account",
+					"mode_of_payment",
+					"repay_unclaimed_amount_from_salary",
+				],
+				allowed,
+			);
+			// the company still fills advance_account, and checking that link needs Account read
+			frm.set_df_property("advance_account", "ignore_link_validation", allowed ? 0 : 1);
+		};
+
+		// hidden unless the server allows it, so a slow or failed check never exposes them
+		show(Boolean(frm.doc.__onload?.can_edit_accounting_fields));
+		if (!frm.is_new()) return;
+
+		const docname = frm.doc.name;
+		frappe.call({
+			method: "hrms.hr.doctype.employee_advance.employee_advance.can_edit_accounting_fields",
+			callback: function (r) {
+				// Desk reuses the form, so ignore an answer that arrives for another document
+				if (r.message && frm.doc.name === docname) show(true);
+			},
+		});
 	},
 
 	make_deduction_via_additional_salary: function (frm) {
@@ -172,16 +203,20 @@ frappe.ui.form.on("Employee Advance", {
 	},
 
 	get_employee_currency: function (frm) {
-		frappe.db.get_value(
-			"Salary Structure Assignment",
-			{ employee: frm.doc.employee, docstatus: 1 },
-			"currency",
-			(r) => {
-				if (r.currency) frm.set_value("currency", r.currency);
-				else frm.set_value("currency", erpnext.get_currency(frm.doc.company));
+		const { name: docname, employee } = frm.doc;
+		frappe.call({
+			method: "hrms.hr.doctype.employee_advance.employee_advance.get_advance_currency",
+			args: {
+				employee: employee,
+			},
+			callback: function (r) {
+				// ignore an answer for a document or employee the form no longer shows
+				if (frm.doc.name !== docname || frm.doc.employee !== employee) return;
+
+				if (r.message) frm.set_value("currency", r.message);
 				frm.refresh_fields();
 			},
-		);
+		});
 	},
 
 	currency: function (frm) {
