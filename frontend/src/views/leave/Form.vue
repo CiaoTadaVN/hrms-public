@@ -22,6 +22,7 @@ import { createResource } from "frappe-ui"
 import { computed, ref, watch, inject, nextTick, onMounted } from "vue"
 
 import FormView from "@/components/FormView.vue"
+import useSavedApprover from "@/composables/savedApprover"
 import { getExtensionMethod, loadExtensions } from "@/data/extensions"
 
 const submitLeaveMethod = computed(() => getExtensionMethod("mobile_requests", "submit_leave_method") || "")
@@ -65,6 +66,12 @@ const formFields = createResource({
 	},
 })
 formFields.reload()
+const withSavedApprover = useSavedApprover(
+	leaveApplication,
+	formFields,
+	"leave_approver",
+	(approver, fullName) => fullName || approver
+)
 
 const leaveApprovalDetails = createResource({
 	url: "hrms.api.get_leave_approval_details",
@@ -173,18 +180,21 @@ watch(
 			}
 			return
 		}
-		const approverField = formFields.data?.find((f) => f.fieldname === "leave_approver")
+		const approverField = visibleFields.value?.find((f) => f.fieldname === "leave_approver")
 		const selected = approverField?.documentList?.find((opt) => opt.value === newApprover)
-		leaveApplication.value.leave_approver_name = selected?.label || ""
+		// a label equal to the user id means the full name is unknown
+		leaveApplication.value.leave_approver_name =
+			selected && selected.label !== newApprover ? selected.label : ""
 	}
 )
 
 // The workflow state tells where the request stands; the stock status would read "Open" until a decision.
-const visibleFields = computed(() =>
-	leaveApplication.value.workflow_state
-		? formFields.data.filter((field) => field.fieldname !== "status")
-		: formFields.data
-)
+const visibleFields = computed(() => {
+	const fields = withSavedApprover(formFields.data)
+	return leaveApplication.value.workflow_state
+		? fields.filter((field) => field.fieldname !== "status")
+		: fields
+})
 
 // helper functions
 function getFilteredFields(fields) {
