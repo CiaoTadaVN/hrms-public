@@ -54,14 +54,15 @@ const formFields = createResource({
 		return applyFilters(fields)
 	},
 	onSuccess(_) {
-		employeeCurrency.reload()
+		// a saved advance keeps its own currency; the lookup is for the viewer's new request
+		if (!props.id) employeeCurrency.reload()
 		advanceAccount.reload()
 	},
 })
 formFields.reload()
 
 const employeeCurrency = createResource({
-	url: "hrms.payroll.doctype.salary_structure_assignment.salary_structure_assignment.get_employee_currency",
+	url: "hrms.hr.doctype.employee_advance.employee_advance.get_advance_currency",
 	params: { employee: employee.data.name },
 	onSuccess(data) {
 		employeeAdvance.value.currency = data
