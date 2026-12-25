@@ -470,6 +470,22 @@ def get_department_approvers(department: str, parentfield: str) -> list[str]:
 
 
 @frappe.whitelist()
+def get_saved_approver_name(doctype: str, docname: str) -> str | None:
+	"""Full name of the approver stored on a document, for anyone who can read that document.
+
+	Employees may not be allowed to read other users, so this goes through the document.
+	"""
+	fieldname = {"Expense Claim": "expense_approver", "Leave Application": "leave_approver"}.get(doctype)
+	# an empty name would check the permission on the doctype only, not on a document
+	if not fieldname or not docname:
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+
+	frappe.has_permission(doctype, "read", docname, throw=True)
+	approver = frappe.db.get_value(doctype, docname, fieldname)
+	return frappe.db.get_value("User", approver, "full_name") if approver else None
+
+
+@frappe.whitelist()
 def get_leave_types(employee: str, date: str) -> list:
 	from hrms.hr.doctype.leave_application.leave_application import get_leave_details
 
