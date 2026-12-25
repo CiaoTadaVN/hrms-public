@@ -60,6 +60,7 @@ import ExpensesTable from "@/components/ExpensesTable.vue"
 import ExpenseTaxesTable from "@/components/ExpenseTaxesTable.vue"
 import ExpenseAdvancesTable from "@/components/ExpenseAdvancesTable.vue"
 
+import useSavedApprover from "@/composables/savedApprover"
 import { getCompanyCurrency } from "@/data/currencies"
 
 
@@ -111,6 +112,12 @@ const formFields = createResource({
 	},
 })
 formFields.reload()
+const withSavedApprover = useSavedApprover(
+	expenseClaim,
+	formFields,
+	"expense_approver",
+	getApproverLabel
+)
 
 // resources
 const submitPermission = createResource({
@@ -124,7 +131,7 @@ const showAccountingFields = computed(() => Boolean(submitPermission.data))
 
 // hide instead of removing: FormView splits the tabs by the position of each tab's last field
 const visibleFields = computed(() => {
-	const fields = formFields.data
+	const fields = withSavedApprover(formFields.data)
 	if (showAccountingFields.value) return fields
 
 	const first = fields.findIndex((field) => field.fieldname === "accounting_details")
@@ -281,6 +288,10 @@ function applyFilters(field) {
 	return field
 }
 
+function getApproverLabel(approver, fullName) {
+	return fullName ? `${approver} : ${fullName}` : approver
+}
+
 function setExpenseApprover(data) {
 	const expense_approver = formFields.data?.find(
 		(field) => field.fieldname === "expense_approver"
@@ -288,9 +299,7 @@ function setExpenseApprover(data) {
 	expense_approver.reqd = data?.is_mandatory
 	expense_approver.documentList = data?.department_approvers.map(
 		(approver) => ({
-			label: approver.full_name
-				? `${approver.name} : ${approver.full_name}`
-				: approver.name,
+			label: getApproverLabel(approver.name, approver.full_name),
 			value: approver.name,
 		})
 	)
