@@ -34,13 +34,17 @@ export default function useWorkflow(doctype) {
 			url: "frappe.model.workflow.get_transitions",
 			params: { doc: doc },
 			transform: (data) => {
-				const isSelfApproval = userResource?.data?.name == doc.owner
+				const user = userResource?.data?.name
+				const isSelfApproval = user !== "Administrator" && user == doc.owner
 
-				return data
+				const actions = data
 					.filter(
 						(transition) => transition.allow_self_approval || !isSelfApproval
 					)
 					.map((transition) => transition.action)
+
+				// the server returns one transition for each allowed role the user has
+				return [...new Set(actions)]
 			},
 		})
 

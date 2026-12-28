@@ -825,6 +825,21 @@ async function resetForm() {
 	}
 }
 
+// Changes the form makes by itself while loading are not user edits.
+async function updateWithoutDirty(update) {
+	if (isHydrating.value) return update()
+	isHydrating.value = true
+	try {
+		update()
+		await nextTick()
+		await nextTick()
+	} finally {
+		isHydrating.value = false
+	}
+}
+
+defineExpose({ updateWithoutDirty })
+
 async function setFormattedCurrency() {
 	const companyCurrency = await getCompanyCurrency(formModel.value.company)
 
