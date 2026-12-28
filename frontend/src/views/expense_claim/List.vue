@@ -37,6 +37,7 @@ const FILTER_CONFIG = [
 		fieldtype: "Select",
 		label: "Approval Status",
 		options: ["Draft", "Approved", "Rejected"],
+		optionContext: "Expense Claim",
 	},
 	{
 		fieldname: "status",
