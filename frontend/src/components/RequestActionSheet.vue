@@ -44,6 +44,7 @@
 						:value="field.value"
 						:fieldtype="field.fieldtype"
 						:fieldname="field.fieldname"
+						:context="translationContext"
 					/>
 				</div>
 
@@ -74,7 +75,7 @@
 
 		<!-- Actions -->
 		<WorkflowActionSheet
-			v-if="workflow?.hasWorkflow"
+			v-if="workflow?.hasWorkflow && !keepsStockCancel"
 			:doc="document.doc"
 			:workflow="workflow"
 			view="actionSheet"
@@ -246,6 +247,20 @@ const currency = computed(() => {
 	return docCurrency
 })
 
+const keepsStockCancel = computed(() => Boolean(workflow.value?.keepsStockCancel(document.doc)))
+
+// "Approved" and "Pending" read differently per DocType, so claim statuses carry their context
+const translationContext = computed(() =>
+	props.modelValue.doctype === "Expense Claim" ? "Expense Claim" : undefined
+)
+
+// approval_status of a claim follows its workflow only once decided, so the state is shown instead
+const claimWorkflowState = computed(() => {
+	const stateField = workflow.value?.getWorkflowStateField()
+	if (props.modelValue.doctype !== "Expense Claim" || !stateField) return ""
+	return document.doc?.[stateField]
+})
+
 const fieldsWithValues = computed(() => {
 	return props.fields.filter((field) => {
 		// a leave under a workflow is placed by its workflow state, not by the stock status
@@ -254,6 +269,10 @@ const fieldsWithValues = computed(() => {
 			document.doc?.doctype === "Leave Application" &&
 			document.doc?.workflow_state
 		)
+			return false
+
+		// the status of an unsubmitted claim says "Draft" wherever the workflow has placed it
+		if (field.fieldname === "status" && claimWorkflowState.value && document.doc?.docstatus !== 1)
 			return false
 
 		if (field.fieldtype === "Currency") {
@@ -270,7 +289,9 @@ const fieldsWithValues = computed(() => {
 				)
 			}
 			field.value =
-				document?.doc?.[field.fieldname] || props.modelValue[field.fieldname]
+				field.fieldname === "approval_status" && claimWorkflowState.value
+					? claimWorkflowState.value
+					: document?.doc?.[field.fieldname] || props.modelValue[field.fieldname]
 		}
 
 		return field.value

@@ -54,8 +54,11 @@ const props = defineProps({
 
 const statusMap = {
 	Draft: "gray",
+	Pending: "orange",
+	Approved: "green",
 	Submitted: "blue",
 	Cancelled: "red",
+	"Self Cancelled": "red",
 	Paid: "green",
 	Unpaid: "orange",
 	"Approved & Draft": "gray",
