@@ -79,6 +79,7 @@ watch(
 	(half_day) => {
 		const half_day_date = formFields.data.find((field) => field.fieldname === "half_day_date")
 		half_day_date.hidden = !half_day
+		half_day_date.reqd = half_day
 	}
 )
 
