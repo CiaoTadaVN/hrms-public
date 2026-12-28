@@ -547,9 +547,13 @@ def get_expense_claims(
 
 @frappe.whitelist()
 def get_expense_claim_summary(employee: str) -> dict:
-	from frappe.query_builder.functions import Sum
+	from frappe.query_builder.functions import Coalesce, Sum
 
 	Claim = frappe.qb.DocType("Expense Claim")
+	conditions = (Claim.docstatus != 2) & (Claim.employee == employee)
+	# a withdrawn claim stays unsubmitted, yet nothing is waiting on it
+	if state_field := get_workflow_state_field("Expense Claim"):
+		conditions &= Coalesce(Claim[state_field], "") != "Self Cancelled"
 
 	pending_claims_case = (
 		frappe.qb.terms.Case().when(Claim.approval_status == "Draft", Claim.total_claimed_amount).else_(0)
@@ -578,7 +582,7 @@ def get_expense_claim_summary(employee: str) -> dict:
 			sum_rejected_claims,
 			Claim.company,
 		)
-		.where((Claim.docstatus != 2) & (Claim.employee == employee))
+		.where(conditions)
 	).run(as_dict=True)[0]
 
 	currency = frappe.db.get_value("Company", summary.company, "default_currency")
