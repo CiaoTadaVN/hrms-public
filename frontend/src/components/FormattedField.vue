@@ -5,7 +5,7 @@
 		v-else-if="props.fieldtype === 'Select'"
 		variant="outline"
 		:theme="colorMap[props.value]"
-		:label="__(props.value)"
+		:label="__(props.value, null, props.context)"
 		size="md"
 	/>
 
@@ -69,6 +69,7 @@ const props = defineProps({
 	value: [String, Number, Boolean, Array, Object],
 	fieldtype: String,
 	fieldname: String,
+	context: String,
 })
 
 const colorMap = {

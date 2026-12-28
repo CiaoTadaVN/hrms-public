@@ -3,7 +3,7 @@ from frappe import _
 from frappe.model import get_permitted_fields
 from frappe.model.workflow import get_workflow_name
 from frappe.query_builder import Order
-from frappe.utils import add_days, date_diff, getdate, strip_html
+from frappe.utils import add_days, cint, date_diff, getdate, strip_html
 
 from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 
@@ -267,6 +267,10 @@ def get_filters(
 
 		if workflow := get_workflow(doctype):
 			allowed_states = get_allowed_states_for_workflow(workflow, approver_id)
+			if doctype == "Expense Claim":
+				# a claim that has not been sent yet is not waiting for a decision
+				unsent_state = get_unsent_state_for_workflow(workflow)
+				allowed_states = [state for state in allowed_states if state != unsent_state]
 			filters[workflow.workflow_state_field] = ("in", allowed_states)
 		elif doctype != "Attendance Request":
 			approver_field_map = {
@@ -582,9 +586,13 @@ def get_expense_claims(
 def get_expense_claim_summary() -> dict:
 	employee = get_current_employee()
 
-	from frappe.query_builder.functions import Sum
+	from frappe.query_builder.functions import Coalesce, Sum
 
 	Claim = frappe.qb.DocType("Expense Claim")
+	conditions = (Claim.docstatus != 2) & (Claim.employee == employee)
+	# a withdrawn claim stays unsubmitted, yet nothing is waiting on it
+	if state_field := get_workflow_state_field("Expense Claim"):
+		conditions &= Coalesce(Claim[state_field], "") != "Self Cancelled"
 
 	pending_claims_case = (
 		frappe.qb.terms.Case().when(Claim.approval_status == "Draft", Claim.total_claimed_amount).else_(0)
@@ -617,7 +625,7 @@ def get_expense_claim_summary() -> dict:
 			sum_approved_total_claimed,
 			Claim.company,
 		)
-		.where((Claim.docstatus != 2) & (Claim.employee == employee))
+		.where(conditions)
 	).run(as_dict=True)[0]
 
 	currency = frappe.db.get_value("Company", summary.company, "default_currency")
@@ -864,6 +872,20 @@ def get_workflow_state_field(doctype: str) -> str | None:
 def get_allowed_states_for_workflow(workflow: dict, user_id: str) -> list[str]:
 	user_roles = frappe.get_roles(user_id)
 	return [transition.state for transition in workflow.transitions if transition.allowed in user_roles]
+
+
+def get_unsent_state_for_workflow(workflow: dict) -> str | None:
+	"""Return the first state of the workflow if a document there must move on before it can be submitted."""
+	if not workflow.states or cint(workflow.states[0].doc_status) != 0:
+		return None
+	first_state = workflow.states[0].state
+	submitted_states = {state.state for state in workflow.states if cint(state.doc_status) == 1}
+
+	for transition in workflow.transitions:
+		if transition.state == first_state and transition.next_state in submitted_states:
+			return None
+
+	return first_state
 
 
 # Permissions

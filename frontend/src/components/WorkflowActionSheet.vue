@@ -36,7 +36,7 @@
 	</div>
 
 	<ion-action-sheet
-		:buttons="actions"
+		:buttons="actionSheetButtons"
 		:is-open="showActionSheet"
 		@didDismiss="applyWorkflow({ event: $event })"
 	>
@@ -45,7 +45,7 @@
 
 <script setup>
 import { IonActionSheet, modalController } from "@ionic/vue"
-import { computed, ref, onMounted, inject } from "vue"
+import { computed, ref, onMounted, watch, inject } from "vue"
 import { FeatherIcon } from "frappe-ui"
 
 const props = defineProps({
@@ -104,20 +104,17 @@ const getTransitions = async () => {
 	})
 }
 
-const showTransitions = () => {
-	if (actions.value?.length > 0 && !actions.value.some((a) => a.role === "cancel")) {
-		// always add last action for dismissing the modal
-		actions.value.push({
-			text: __("Dismiss"),
-			role: "cancel",
-		})
-	}
+const actionSheetButtons = computed(() => {
+	if (!actions.value?.length) return []
+	return [...actions.value, { text: __("Dismiss"), role: "cancel" }]
+})
 
+const showTransitions = () => {
 	showActionSheet.value = true
 }
 
 const applyWorkflow = async ({ event = "", workflowAction = "" }) => {
-	const action = workflowAction || event.detail.data?.action
+	const action = workflowAction || event?.detail?.data?.action
 	try {
 		if (action) {
 			await props.workflow.applyWorkflow(props.doc, action)
@@ -135,6 +132,11 @@ const applyWorkflow = async ({ event = "", workflowAction = "" }) => {
 }
 
 onMounted(() => getTransitions())
+
+watch(
+	() => [props.doc?.name, props.doc?.modified, props.doc?.docstatus, props.doc?.workflow_state],
+	() => getTransitions()
+)
 </script>
 
 <style scoped>
