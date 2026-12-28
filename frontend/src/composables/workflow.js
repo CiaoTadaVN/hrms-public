@@ -34,13 +34,17 @@ export default function useWorkflow(doctype) {
 			url: "frappe.model.workflow.get_transitions",
 			params: { doc: doc },
 			transform: (data) => {
-				const isSelfApproval = userResource?.data?.name == doc.owner
+				const user = userResource?.data?.name
+				const isSelfApproval = user !== "Administrator" && user == doc.owner
 
-				return data
+				const actions = data
 					.filter(
 						(transition) => transition.allow_self_approval || !isSelfApproval
 					)
 					.map((transition) => transition.action)
+
+				// the server returns one transition for each allowed role the user has
+				return [...new Set(actions)]
 			},
 		})
 
@@ -61,6 +65,14 @@ export default function useWorkflow(doctype) {
 
 		const roles = getDocumentStateRoles(state)
 		return !roles.some((role) => userResource.data.roles.includes(role))
+	}
+
+	// The Expense Claim workflow ends at the decision, so a decided claim keeps the stock Cancel button.
+	// A workflow that can still move the claim from its state offers its own actions instead.
+	const keepsStockCancel = (doc) => {
+		if (doctype !== "Expense Claim" || doc?.docstatus !== 1 || !hasWorkflow.value) return false
+		const state = doc[workflowDoc.data.workflow_state_field]
+		return !workflowDoc.data.transitions.some((transition) => transition.state === state)
 	}
 
 	const applyWorkflow = async (doc, action) => {
@@ -98,6 +110,7 @@ export default function useWorkflow(doctype) {
 		getTransitions,
 		getDocumentStateRoles,
 		isReadOnly,
+		keepsStockCancel,
 		applyWorkflow,
 	}
 }
