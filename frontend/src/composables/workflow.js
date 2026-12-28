@@ -67,6 +67,14 @@ export default function useWorkflow(doctype) {
 		return !roles.some((role) => userResource.data.roles.includes(role))
 	}
 
+	// The Expense Claim workflow ends at the decision, so a decided claim keeps the stock Cancel button.
+	// A workflow that can still move the claim from its state offers its own actions instead.
+	const keepsStockCancel = (doc) => {
+		if (doctype !== "Expense Claim" || doc?.docstatus !== 1 || !hasWorkflow.value) return false
+		const state = doc[workflowDoc.data.workflow_state_field]
+		return !workflowDoc.data.transitions.some((transition) => transition.state === state)
+	}
+
 	const applyWorkflow = async (doc, action) => {
 		const translatedAction = __(action, null, doctype)
 		const applyWorkflow = createResource({
@@ -102,6 +110,7 @@ export default function useWorkflow(doctype) {
 		getTransitions,
 		getDocumentStateRoles,
 		isReadOnly,
+		keepsStockCancel,
 		applyWorkflow,
 	}
 }

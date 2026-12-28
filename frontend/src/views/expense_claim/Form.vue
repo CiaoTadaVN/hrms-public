@@ -62,6 +62,7 @@ import ExpenseTaxesTable from "@/components/ExpenseTaxesTable.vue"
 import ExpenseAdvancesTable from "@/components/ExpenseAdvancesTable.vue"
 
 import useSavedApprover from "@/composables/savedApprover"
+import useWorkflow from "@/composables/workflow"
 import { getCompanyCurrency } from "@/data/currencies"
 
 
@@ -130,9 +131,17 @@ const submitPermission = createResource({
 // accounting fields are only for users who can submit the claim, by role or because it is shared with them
 const showAccountingFields = computed(() => Boolean(submitPermission.data))
 
+const workflow = useWorkflow("Expense Claim")
+
 // hide instead of removing: FormView splits the tabs by the position of each tab's last field
 const visibleFields = computed(() => {
-	const fields = withSavedApprover(formFields.data)
+	let fields = withSavedApprover(formFields.data)
+	// under a workflow the header shows the claim's state, which approval_status only follows once it is decided
+	if (workflow.getWorkflowStateField()) {
+		fields = fields.map((field) =>
+			field.fieldname === "approval_status" ? { ...field, hidden: true } : field
+		)
+	}
 	if (showAccountingFields.value) return fields
 
 	const first = fields.findIndex((field) => field.fieldname === "accounting_details")
@@ -208,9 +217,11 @@ watch(
 watch(
 	() => props.id && expenseClaim.value.expenses,
 	(_) => {
+		// Open advances are listed for the viewer's own draft only. A colleague's advances are not open
+		// to everyone who can open the claim, and that claim keeps the rows it was saved with.
 		if (
 			expenseClaim.value.docstatus === 0 &&
-			expenseClaim.value.employee &&
+			expenseClaim.value.employee === sessionEmployee.data.name &&
 			(!expenseClaim.value.workflow_state || expenseClaim.value.workflow_state === "Draft")
 		) {
 			advances.fetch({ employee: expenseClaim.value.employee })
@@ -221,6 +232,7 @@ watch(
 watch(
 	() => expenseClaim.value.advances,
 	(_value) => {
+		selectSavedAdvances()
 		if (props.id && expenseClaim.value.docstatus !== 0) return
 		calculateTotalAdvance()
 	},
@@ -238,12 +250,15 @@ watch(
 )
 
 // helper functions
+function selectSavedAdvances() {
+	// Only a saved row has a name. It is in use until the user unticks it, and saving keeps ticked rows only.
+	expenseClaim.value.advances?.forEach((advance) => {
+		if (advance.name && advance.selected === undefined) advance.selected = true
+	})
+}
+
 function setAdvances(data) {
-	if (props.id) {
-		expenseClaim.value.advances?.map((advance) => (advance.selected = true))
-	} else {
-		expenseClaim.value.advances = []
-	}
+	if (!props.id) expenseClaim.value.advances = []
 
 	data.forEach((advance) => {
 		if (
