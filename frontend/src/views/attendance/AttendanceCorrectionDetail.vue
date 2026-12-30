@@ -19,7 +19,7 @@
 					data-testid="mob-correction-detail-status"
 					variant="subtle"
 					:theme="statusTheme"
-					:label="__(doc.approval_status)"
+					:label="__(doc.approval_status, null, 'Inno Attendance Correction')"
 					size="md"
 				/>
 			</div>
