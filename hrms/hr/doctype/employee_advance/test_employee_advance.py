@@ -7,6 +7,7 @@ from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import add_days, flt, getdate, nowdate
 
 import erpnext
+from erpnext.accounts.doctype.account.test_account import create_account
 from erpnext.setup.doctype.employee.test_employee import make_employee
 
 from hrms.hr.doctype.employee_advance.employee_advance import (
@@ -30,6 +31,13 @@ class TestEmployeeAdvance(FrappeTestCase):
 	def setUp(self):
 		frappe.db.delete("Employee Advance")
 		self.update_company_in_fiscal_year()
+		frappe.db.set_value("Account", "Employee Advances - _TC", "account_type", "Receivable")
+		frappe.db.set_value("Account", "_Test Employee Advance - _TC", "account_type", "Receivable")
+
+	def tearDown(self):
+		frappe.set_value(
+			"Company", "_Test Company", "default_employee_advance_account", "Employee Advances - _TC"
+		)
 
 	def test_paid_amount_and_status(self):
 		employee_name = make_employee("_T@employee.advance", "_Test Company")
@@ -298,6 +306,65 @@ class TestEmployeeAdvance(FrappeTestCase):
 		self.assertEqual(advance_payment.unallocated_amount, 1000)
 		self.assertEqual(advance_payment.references, [])
 
+	def test_employee_advance_when_different_company_currency(self):
+		employee = make_employee("test_adv_in_company_currency@example.com", "_Test Company")
+
+		account = create_account(
+			account_name="Employee Advance (USD)",
+			parent_account="Accounts Receivable - _TC",
+			company="_Test Company",
+			account_currency="USD",
+			account_type="Receivable",
+		)
+
+		frappe.db.set_value("Company", "_Test Company", "default_employee_advance_account", account)
+
+		advance = make_employee_advance(employee, {"currency": "USD", "exchange_rate": 80})
+		make_payment_entry(advance, 1000)
+		advance.reload()
+
+		self.assertEqual(advance.status, "Paid")
+		self.assertEqual(advance.paid_amount, 1000)
+
+	def test_employee_advance_when_different_account_currency(self):
+		employee = make_employee("test_adv_in_account_currency@example.com", "_Test Company")
+		account = create_account(
+			account_name="Employee Advance (USD)",
+			parent_account="Accounts Receivable - _TC",
+			company="_Test Company",
+			account_currency="USD",
+			account_type="Receivable",
+		)
+
+		frappe.db.set_value("Company", "_Test Company", "default_employee_advance_account", account)
+		advance = make_employee_advance(employee, {"currency": "INR", "exchange_rate": 1})
+		make_payment_entry(advance, 1000)
+		advance.reload()
+
+		self.assertEqual(advance.status, "Paid")
+		self.assertEqual(advance.paid_amount, 1000)
+
+	def test_employee_advance_when_different_advance_currency(self):
+		employee = make_employee("test_adv_in_advance_currency@example.com", "_Test Company")
+
+		advance = make_employee_advance(employee, {"currency": "USD", "exchange_rate": 80})
+		frappe.db.set_value(
+			"Company", "_Test Company", "default_employee_advance_account", "_Test Employee Advance - _TC"
+		)
+		make_payment_entry(advance)
+
+		advance.reload()
+
+		self.assertEqual(advance.status, "Paid")
+		self.assertEqual(advance.paid_amount, 1000)
+
+	def test_advance_amount_must_be_greater_than_zero(self):
+		employee_name = make_employee("Test_zero_amount@employee.advance", "_Test Company")
+		for amount in (0, -100):
+			self.assertRaises(
+				frappe.ValidationError, make_employee_advance, employee_name, {"advance_amount": amount}
+			)
+
 	def update_company_in_fiscal_year(self):
 		fy_entries = frappe.get_all("Fiscal Year")
 		for fy_entry in fy_entries:
@@ -306,6 +373,37 @@ class TestEmployeeAdvance(FrappeTestCase):
 			if "_Test Company" not in company_list:
 				fiscal_year.append("companies", {"company": "_Test Company"})
 				fiscal_year.save()
+
+	def test_return_entry_is_built_from_the_advance(self):
+		employee_name = make_employee("_T@employee.advance", "_Test Company")
+		advance = make_employee_advance(employee_name)
+		make_payment_entry(advance)
+		args = {
+			"employee": advance.employee,
+			"company": "_Test Company 1",
+			"employee_advance_name": advance.name,
+			"return_amount": advance.advance_amount,
+			"advance_account": "Cash - _TC1",
+			"currency": advance.currency,
+			"exchange_rate": 1,
+		}
+
+		with self.set_user(self.make_user("advance-desk-user@example.com", "Desk User")):
+			self.assertRaises(frappe.PermissionError, make_return_entry, **args)
+
+		self.assertRaises(frappe.ValidationError, make_return_entry, **args, bank_account="Cash - _TC1")
+
+		entry = make_return_entry(**args)
+		self.assertEqual(entry.company, "_Test Company")
+		self.assertEqual(entry.accounts[0].account, advance.advance_account)
+
+	def make_user(self, email, role):
+		user = frappe.new_doc("User")
+		user.email = email
+		user.first_name = email.split("@")[0]
+		user.send_welcome_email = 0
+		user.append("roles", {"role": role})
+		return user.insert().name
 
 
 def make_journal_entry_for_advance(advance):
@@ -317,15 +415,16 @@ def make_journal_entry_for_advance(advance):
 	return journal_entry
 
 
-def make_payment_entry(advance, amount):
+def make_payment_entry(advance, amount=None):
 	from hrms.overrides.employee_payment_entry import get_payment_entry_for_employee
 
 	payment_entry = get_payment_entry_for_employee(advance.doctype, advance.name)
+
 	payment_entry.reference_no = "1"
 	payment_entry.reference_date = nowdate()
-	payment_entry.references[0].allocated_amount = amount
+	if amount:
+		payment_entry.references[0].allocated_amount = amount
 	payment_entry.submit()
-
 	return payment_entry
 
 

@@ -5,8 +5,8 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.query_builder.functions import Sum
-from frappe.utils import flt, nowdate
+from frappe.query_builder.functions import Abs, Sum
+from frappe.utils import flt, get_link_to_form, nowdate
 
 import erpnext
 from erpnext.accounts.doctype.journal_entry.journal_entry import get_default_bank_cash_account
@@ -37,7 +37,9 @@ class EmployeeAdvance(Document):
 
 	def validate(self):
 		validate_active_employee(self.employee)
+		self.validate_advance_amount()
 		self.validate_exchange_rate()
+		self.validate_advance_account_type()
 		self.set_status()
 		# must run before set_pending_amount, which filters on posting_date
 		self.enforce_posting_date()
@@ -59,7 +61,7 @@ class EmployeeAdvance(Document):
 				)
 
 	def on_cancel(self):
-		self.ignore_linked_doctypes = ("GL Entry", "Payment Ledger Entry")
+		self.ignore_linked_doctypes = ("GL Entry", "Payment Ledger Entry", "Advance Payment Ledger Entry")
 		self.check_linked_payment_entry()
 		self.set_status(update=True)
 		# the Desk cancel response skips onload, and the form hides the accounting fields without this value
@@ -75,6 +77,10 @@ class EmployeeAdvance(Document):
 		employee_user = frappe.db.get_value("Employee", self.employee, "user_id", cache=True)
 		hrms.refetch_resource("hrms:employee_advance_balance", employee_user)
 
+	def validate_advance_amount(self):
+		if flt(self.advance_amount) <= 0:
+			frappe.throw(_("Advance Amount must be greater than zero."))
+
 	def enforce_posting_date(self):
 		if has_accounting_access(self):
 			return
@@ -85,6 +91,18 @@ class EmployeeAdvance(Document):
 	def validate_exchange_rate(self):
 		if not self.exchange_rate:
 			frappe.throw(_("Exchange Rate cannot be zero."))
+
+	def validate_advance_account_type(self):
+		if not self.advance_account:
+			return
+
+		account_type = frappe.db.get_value("Account", self.advance_account, "account_type")
+		if not account_type or (account_type != "Receivable"):
+			frappe.throw(
+				_("Employee advance account {0} should be of type {1}.").format(
+					get_link_to_form("Account", self.advance_account), frappe.bold("Receivable")
+				)
+			)
 
 	def set_status(self, update=False):
 		precision = self.precision("paid_amount")
@@ -125,38 +143,52 @@ class EmployeeAdvance(Document):
 			self.status = status
 
 	def set_total_advance_paid(self):
-		gle = frappe.qb.DocType("GL Entry")
+		aple = frappe.qb.DocType("Advance Payment Ledger Entry")
+
+		account_type, account_curreny = frappe.get_value(
+			"Account", self.advance_account, ["account_type", "account_currency"]
+		)
+
+		company_currency = frappe.get_value("Company", self.company, "default_currency")
+
+		if account_type == "Receivable":
+			paid_amount_condition = aple.amount > 0
+			returned_amount_condition = aple.amount < 0
+		elif account_type == "Payable":
+			paid_amount_condition = aple.amount < 0
+			returned_amount_condition = aple.amount > 0
+		else:
+			frappe.throw(
+				_("Employee advance account {0} should be of type {1}").format(
+					frappe.bold(self.advance_account), frappe.bold("Receivable")
+				)
+			)
 
 		paid_amount = (
-			frappe.qb.from_(gle)
-			.select(Sum(gle.debit).as_("paid_amount"))
+			frappe.qb.from_(aple)
+			.select(Abs(Sum(aple.amount)).as_("paid_amount"))
 			.where(
-				(gle.against_voucher_type == "Employee Advance")
-				& (gle.against_voucher == self.name)
-				& (gle.party_type == "Employee")
-				& (gle.party == self.employee)
-				& (gle.docstatus == 1)
-				& (gle.is_cancelled == 0)
+				(aple.company == self.company)
+				& (aple.delinked == 0)
+				& (aple.against_voucher_type == self.doctype)
+				& (aple.against_voucher_no == self.name)
+				& (paid_amount_condition)
 			)
 		).run(as_dict=True)[0].paid_amount or 0
-
 		return_amount = (
-			frappe.qb.from_(gle)
-			.select(Sum(gle.credit).as_("return_amount"))
+			frappe.qb.from_(aple)
+			.select(Abs(Sum(aple.amount)).as_("return_amount"))
 			.where(
-				(gle.against_voucher_type == "Employee Advance")
-				& (gle.voucher_type != "Expense Claim")
-				& (gle.against_voucher == self.name)
-				& (gle.party_type == "Employee")
-				& (gle.party == self.employee)
-				& (gle.docstatus == 1)
-				& (gle.is_cancelled == 0)
+				(aple.company == self.company)
+				& (aple.delinked == 0)
+				& (aple.against_voucher_type == self.doctype)
+				& (aple.against_voucher_no == self.name)
+				& (returned_amount_condition)
 			)
 		).run(as_dict=True)[0].return_amount or 0
 
-		if paid_amount != 0:
+		if company_currency != self.currency and account_curreny == company_currency:
 			paid_amount = flt(paid_amount) / flt(self.exchange_rate)
-		if return_amount != 0:
 			return_amount = flt(return_amount) / flt(self.exchange_rate)
 
 		precision = self.precision("paid_amount")
@@ -170,7 +202,7 @@ class EmployeeAdvance(Document):
 		precision = self.precision("return_amount")
 		return_amount = flt(return_amount, precision)
 
-		if return_amount > 0 and return_amount > flt(self.paid_amount - self.claimed_amount, precision):
+		if return_amount > 0 and return_amount > flt(paid_amount - self.claimed_amount, precision):
 			frappe.throw(_("Return amount cannot be greater than unclaimed amount"))
 
 		self.db_set("paid_amount", paid_amount)
@@ -343,20 +375,44 @@ def create_return_through_additional_salary(doc):
 
 @frappe.whitelist()
 def make_return_entry(
-	employee,
-	company,
-	employee_advance_name,
-	return_amount,
-	advance_account,
-	currency,
-	exchange_rate,
-	mode_of_payment=None,
-):
+	employee: str,
+	company: str,
+	employee_advance_name: str,
+	return_amount: str | float,
+	advance_account: str,
+	currency: str,
+	exchange_rate: str | float,
+	mode_of_payment: str | None = None,
+	bank_account: str | None = None,
+) -> dict:
+	advance = frappe.get_doc("Employee Advance", employee_advance_name)
+	advance.check_permission("read")
+	frappe.has_permission("Journal Entry", "create", throw=True)
+
+	# the return is built from the advance itself, not from caller-supplied values
+	employee, company, currency = advance.employee, advance.company, advance.currency
+	advance_account, mode_of_payment = advance.advance_account, advance.mode_of_payment
+	exchange_rate = advance.exchange_rate
+	if bank_account:
+		validate_return_bank_account(bank_account, advance)
+
 	bank_cash_account = get_default_bank_cash_account(
-		company, account_type="Cash", mode_of_payment=mode_of_payment
+		company,
+		account_type="Cash",
+		mode_of_payment=None if bank_account else mode_of_payment,
+		account=bank_account,
 	)
-	if not bank_cash_account:
-		frappe.throw(_("Please set a Default Cash Account in Company defaults"))
+
+	if not (bank_cash_account.get("account") or bank_cash_account.get("name")):
+		frappe.msgprint(
+			_(
+				"Couldn't automatically pick a Bank/Cash Account for this return. Please set one in the"
+				" Accounting Entries below, or set a Default Cash Account in the {0} to avoid this next"
+				" time."
+			).format(get_link_to_form("Company", company + "#accounts_tab", _("Company"))),
+			title=_("Bank/Cash Account Not Set"),
+			indicator="orange",
+		)
 
 	advance_account_currency = frappe.db.get_value("Account", advance_account, "account_currency")
 
@@ -408,6 +464,25 @@ def make_return_entry(
 	)
 
 	return je.as_dict()
+
+
+def validate_return_bank_account(account: str, advance: Document) -> None:
+	frappe.has_permission("Account", "select", account, throw=True)
+	details = frappe.db.get_value(
+		"Account", account, ["company", "account_currency", "account_type", "is_group"], as_dict=True
+	)
+	if (
+		not details
+		or details.company != advance.company
+		or details.account_currency != advance.currency
+		or details.account_type not in ("Bank", "Cash")
+		or details.is_group
+	):
+		frappe.throw(
+			_("Bank/Cash Account {0} must be a {1} Bank or Cash account of company {2}").format(
+				frappe.bold(account), frappe.bold(advance.currency), frappe.bold(advance.company)
+			)
+		)
 
 
 def get_voucher_type(mode_of_payment=None):

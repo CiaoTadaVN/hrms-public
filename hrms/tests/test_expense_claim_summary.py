@@ -24,7 +24,10 @@ class TestExpenseClaimSummary(FrappeTestCase):
 				}
 			).db_insert()
 
-		with patch("hrms.api.get_workflow_state_field", return_value="remark"):
-			summary = get_expense_claim_summary(employee)
+		with (
+			patch("hrms.api.get_current_employee", return_value=employee),
+			patch("hrms.api.get_workflow_state_field", return_value="remark"),
+		):
+			summary = get_expense_claim_summary()
 
 		self.assertEqual(summary["total_pending_amount"], 170)

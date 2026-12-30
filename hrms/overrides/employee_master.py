@@ -98,6 +98,18 @@ def update_approver_role(doc, method=None):
 		user.add_roles("Expense Approver")
 
 
+def update_approver_user_roles(doc, method=None):
+	approver_roles = set()
+	if frappe.db.exists("Employee", {"leave_approver": doc.name}):
+		approver_roles.add("Leave Approver")
+
+	if frappe.db.exists("Employee", {"expense_approver": doc.name}):
+		approver_roles.add("Expense Approver")
+
+	if approver_roles:
+		doc.append_roles(*approver_roles)
+
+
 def update_employee_transfer(doc, method=None):
 	"""Unsets Employee ID in Employee Transfer if doc is deleted"""
 	if frappe.db.exists("Employee Transfer", {"new_employee_id": doc.name, "docstatus": 1}):
@@ -111,6 +123,9 @@ def get_timeline_data(doctype, name):
 	from frappe.desk.notifications import get_open_count
 
 	out = {}
+
+	frappe.has_permission("Employee", "read", name, throw=True)
+	frappe.has_permission("Attendance", "read", throw=True)
 
 	open_count = get_open_count(doctype, name)
 	out["count"] = open_count["count"]

@@ -64,6 +64,13 @@ class IncomeTaxComputationReport:
 
 		for d in employees:
 			if d.employee in list(ss_assignments.keys()):
+				# skip employees whose employment does not overlap the payroll period,
+				# i.e. those who joined after the period ended or were relieved before it started
+				if getdate(d.date_of_joining) > getdate(self.payroll_period_end_date):
+					continue
+				if d.relieving_date and getdate(d.relieving_date) < getdate(self.payroll_period_start_date):
+					continue
+
 				d.update(ss_assignments[d.employee])
 				self.employees.setdefault(d.employee, d)
 
@@ -92,6 +99,7 @@ class IncomeTaxComputationReport:
 			},
 			fields=[
 				"employee",
+				"from_date",
 				"income_tax_slab",
 				"salary_structure",
 				"taxable_earnings_till_date",
@@ -108,14 +116,22 @@ class IncomeTaxComputationReport:
 				)
 
 				if tax_slab and not tax_slab.disabled:
+					# opening entries are valid only when the SSA was created within the payroll period
+					opening_entries_applicable = getdate(d.from_date) >= getdate(
+						self.payroll_period_start_date
+					)
 					employee_ss_assignments.setdefault(
 						d.employee,
 						{
 							"salary_structure": d.salary_structure,
 							"income_tax_slab": d.income_tax_slab,
 							"allow_tax_exemption": tax_slab.allow_tax_exemption,
-							"taxable_earnings_till_date": d.taxable_earnings_till_date or 0.0,
-							"tax_deducted_till_date": d.tax_deducted_till_date or 0.0,
+							"taxable_earnings_till_date": flt(d.taxable_earnings_till_date)
+							if opening_entries_applicable
+							else 0.0,
+							"tax_deducted_till_date": flt(d.tax_deducted_till_date)
+							if opening_entries_applicable
+							else 0.0,
 						},
 					)
 		return employee_ss_assignments
@@ -433,21 +449,27 @@ class IncomeTaxComputationReport:
 
 		for employee, emp_details in self.employees.items():
 			total_taxable_amount = 0.0
-			annual_taxable_amount = tax_exemption_declaration = standard_tax_exemption_amount = 0.0
+			annual_taxable_amount = tax_exemption_declaration = standard_tax_exemption_amount = (
+				deductions_before_tax_calculation
+			) = 0.0
 
 			last_ss = self.get_last_salary_slip(employee)
 
 			if last_ss and last_ss.end_date == self.payroll_period_end_date:
-				annual_taxable_amount, tax_exemption_declaration, standard_tax_exemption_amount = (
-					frappe.db.get_value(
-						"Salary Slip",
-						last_ss.name,
-						[
-							"annual_taxable_amount",
-							"tax_exemption_declaration",
-							"standard_tax_exemption_amount",
-						],
-					)
+				(
+					annual_taxable_amount,
+					tax_exemption_declaration,
+					deductions_before_tax_calculation,
+					standard_tax_exemption_amount,
+				) = frappe.db.get_value(
+					"Salary Slip",
+					last_ss.name,
+					[
+						"annual_taxable_amount",
+						"tax_exemption_declaration",
+						"deductions_before_tax_calculation",
+						"standard_tax_exemption_amount",
+					],
 				)
 			else:
 				future_salary_slips = self.future_salary_slips.get(employee, [])
@@ -456,6 +478,7 @@ class IncomeTaxComputationReport:
 					annual_taxable_amount = last_ss.get("annual_taxable_amount", 0.0)
 					tax_exemption_declaration = last_ss.get("tax_exemption_declaration", 0.0)
 					standard_tax_exemption_amount = last_ss.get("standard_tax_exemption_amount", 0.0)
+					deductions_before_tax_calculation = last_ss.get("deductions_before_tax_calculation", 0.0)
 
 			if annual_taxable_amount:
 				# Remove exemptions already factored into salary slip so that report can apply its own logic (declaration vs proof)
@@ -463,6 +486,7 @@ class IncomeTaxComputationReport:
 					flt(annual_taxable_amount)
 					+ flt(tax_exemption_declaration)
 					+ flt(standard_tax_exemption_amount)
+					+ flt(deductions_before_tax_calculation)
 					- emp_details["total_exemption"]
 				)
 

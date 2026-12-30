@@ -2,7 +2,7 @@
 # See license.txt
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import flt, nowdate, random_string
 
 from erpnext.accounts.doctype.account.test_account import create_account
@@ -11,6 +11,7 @@ from erpnext.setup.doctype.employee.test_employee import make_employee
 
 from hrms.hr.doctype.expense_claim.expense_claim import (
 	MismatchError,
+	get_advances,
 	get_outstanding_amount_for_claim,
 	make_bank_entry,
 	make_expense_claim_for_delivery_trip,
@@ -35,6 +36,10 @@ class TestExpenseClaim(FrappeTestCase):
 			).insert()
 
 			frappe.db.set_value("Company", company_name, "default_cost_center", cost_center)
+		frappe.db.set_value("Account", "Employee Advances - _TC", "account_type", "Receivable")
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
 
 	def test_total_expense_claim_for_project(self):
 		frappe.db.delete("Task")
@@ -68,6 +73,56 @@ class TestExpenseClaim(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("Task", task, "total_expense_claim"), 200)
 		self.assertEqual(frappe.db.get_value("Project", project, "total_expense_claim"), 200)
 
+	def test_total_expense_claim_for_project_set_on_expense_line(self):
+		project = create_project("_Test Project Line 1")
+
+		payable_account = get_payable_account(company_name)
+
+		expense_claim = make_expense_claim(
+			payable_account, 300, 200, company_name, "Travel Expenses - _TC3", do_not_submit=True
+		)
+		expense_claim.expenses[0].project = project
+		expense_claim.submit()
+
+		self.assertEqual(frappe.db.get_value("Project", project, "total_expense_claim"), 200)
+
+		expense_claim.cancel()
+
+		self.assertEqual(frappe.db.get_value("Project", project, "total_expense_claim"), 0)
+
+	def test_total_expense_claim_for_project_at_document_and_line_level(self):
+		document_project = create_project("_Test Project Doc Level")
+		line_project = create_project("_Test Project Line 2")
+
+		payable_account = get_payable_account(company_name)
+		cost_center = frappe.db.get_value("Company", company_name, "cost_center")
+
+		expense_claim = make_expense_claim(
+			payable_account,
+			300,
+			200,
+			company_name,
+			"Travel Expenses - _TC3",
+			project=document_project,
+			do_not_submit=True,
+		)
+		expense_claim.append(
+			"expenses",
+			{
+				"expense_type": "Travel",
+				"default_account": "Travel Expenses - _TC3",
+				"currency": expense_claim.currency,
+				"amount": 500,
+				"sanctioned_amount": 500,
+				"cost_center": cost_center,
+				"project": line_project,
+			},
+		)
+		expense_claim.submit()
+
+		self.assertEqual(frappe.db.get_value("Project", document_project, "total_expense_claim"), 200)
+		self.assertEqual(frappe.db.get_value("Project", line_project, "total_expense_claim"), 500)
+
 	def test_expense_claim_status_as_payment_from_journal_entry(self):
 		# Via Journal Entry
 		payable_account = get_payable_account(company_name)
@@ -92,7 +147,6 @@ class TestExpenseClaim(FrappeTestCase):
 		self.assertEqual(len(gl_entry), 0)
 
 	def test_expense_claim_status_as_payment_from_payment_entry(self):
-		# Via Payment Entry
 		payable_account = get_payable_account(company_name)
 
 		expense_claim = make_expense_claim(payable_account, 300, 200, company_name, "Travel Expenses - _TC3")
@@ -161,6 +215,34 @@ class TestExpenseClaim(FrappeTestCase):
 		expense_claim2.load_from_db()
 		self.assertEqual(expense_claim2.status, "Paid")
 
+	def test_other_employee_advances_link_with_claim(self):
+		from hrms.hr.doctype.employee_advance.test_employee_advance import make_employee_advance
+
+		payable_account = get_payable_account("_Test Company")
+
+		employee = make_employee("test_employee@employee.advance", "_Test Company")
+		advance = make_employee_advance(employee)
+
+		employee_with_no_advance = make_employee("test_employee@not-employee.advance", "_Test Company")
+		claim_with_no_advance = make_expense_claim(
+			payable_account,
+			1000,
+			1000,
+			"_Test Company",
+			"Travel Expenses - _TC",
+			do_not_submit=True,
+			employee=employee_with_no_advance,
+		)
+		claim_with_no_advance.save()
+
+		claim_with_no_advance.append(
+			"advances",
+			{
+				"employee_advance": advance.name,
+			},
+		)
+		self.assertRaises(frappe.ValidationError, claim_with_no_advance.save)
+
 	def test_expense_claim_against_fully_paid_advances(self):
 		from hrms.hr.doctype.employee_advance.test_employee_advance import (
 			get_advances_for_claim,
@@ -223,27 +305,57 @@ class TestExpenseClaim(FrappeTestCase):
 
 	def test_expense_claim_partially_paid_via_advance(self):
 		from hrms.hr.doctype.employee_advance.test_employee_advance import (
-			get_advances_for_claim,
 			make_employee_advance,
-			make_journal_entry_for_advance,
+			make_payment_entry,
 		)
+		from hrms.hr.doctype.expense_claim.expense_claim import get_expense_claim
 
 		frappe.db.delete("Employee Advance")
 
-		payable_account = get_payable_account("_Test Company")
-		claim = make_expense_claim(
-			payable_account, 1000, 1000, "_Test Company", "Travel Expenses - _TC", do_not_submit=True
+		employee = make_employee("test_partial_advance_claim@expenseclaim.com", "_Test Company")
+		advance = make_employee_advance(employee, {"advance_amount": 500})
+		make_payment_entry(advance)
+		advance.reload()
+
+		currency, cost_center = frappe.db.get_value(
+			"Company", "_Test Company", ["default_currency", "cost_center"]
+		)
+		claim = get_expense_claim(
+			employee,
+			"_Test Company",
+			advance.name,
+			advance.posting_date,
+			advance.paid_amount,
+			advance.claimed_amount,
+			advance.return_amount,
+		)  # function call to create claim from employee advance form
+		claim.update(
+			{
+				"payable_account": get_payable_account("_Test Company"),
+				"currency": currency,
+				"exchange_rate": 1,
+				"approval_status": "Approved",
+				"expense_approver": "test@example.com",
+			}
+		)
+		claim.append(
+			"expenses",
+			{
+				"expense_type": "Travel",
+				"default_account": "Travel Expenses - _TC",
+				"amount": 1000,
+				"sanctioned_amount": 1000,
+				"cost_center": cost_center,
+			},
 		)
 
-		# link advance for partial amount
-		advance = make_employee_advance(claim.employee, {"advance_amount": 500})
-		pe = make_journal_entry_for_advance(advance)
-		pe.submit()
-
-		claim = get_advances_for_claim(claim, advance.name)
+		# assert is_paid to be checked true as claim is done via advance actions button
+		self.assertTrue(claim.is_paid)
 		claim.save()
 		claim.submit()
 
+		# assert is_paid to be checked false as claim amount is greater than advance
+		self.assertFalse(claim.is_paid)
 		self.assertEqual(claim.grand_total, 500)
 		self.assertEqual(claim.status, "Unpaid")
 
@@ -393,6 +505,7 @@ class TestExpenseClaim(FrappeTestCase):
 				"employee": "_T-Employee-00001",
 				"payable_account": payable_account,
 				"approval_status": "Rejected",
+				"expense_approver": "test@example.com",
 				"expenses": [
 					{
 						"expense_type": "Travel",
@@ -634,6 +747,184 @@ class TestExpenseClaim(FrappeTestCase):
 		expense_claim.department = "Accounts - _TC2"
 		self.assertRaises(MismatchError, expense_claim.save)
 
+	def test_self_expense_approval(self):
+		frappe.db.set_single_value("HR Settings", "prevent_self_expense_approval", 0)
+
+		employee = frappe.get_doc(
+			"Employee",
+			make_employee("test_self_expense_approval@example.com", "_Test Company"),
+		)
+
+		from frappe.utils.user import add_role
+
+		add_role(employee.user_id, "Expense Approver")
+
+		payable_account = get_payable_account("_Test Company")
+		expense_claim = make_expense_claim(
+			payable_account,
+			300,
+			200,
+			"_Test Company",
+			"Travel Expenses - _TC",
+			do_not_submit=True,
+			employee=employee.name,
+		)
+
+		frappe.set_user(employee.user_id)
+		expense_claim.submit()
+
+		self.assertEqual(1, expense_claim.docstatus)
+
+	@change_settings("HR Settings", {"expense_approver_mandatory_in_expense_claim": 1})
+	def test_expense_approver_mandatory(self):
+		expense_claim = make_expense_claim(
+			get_payable_account("_Test Company"),
+			300,
+			200,
+			"_Test Company",
+			"Travel Expenses - _TC",
+			do_not_submit=True,
+		)
+		expense_claim.expense_approver = None
+		self.assertRaisesRegex(frappe.ValidationError, "Expense Approver is mandatory", expense_claim.save)
+
+		expense_claim.expense_approver = "test@example.com"
+		expense_claim.save()
+
+		with change_settings("HR Settings", {"expense_approver_mandatory_in_expense_claim": 0}):
+			expense_claim.expense_approver = None
+			expense_claim.save()
+
+	def test_self_expense_approval_not_allowed(self):
+		frappe.db.set_single_value("HR Settings", "prevent_self_expense_approval", 1)
+
+		expense_approver = "test_expense_approver@example.com"
+		make_employee(expense_approver, company="_Test Company")
+
+		employee = frappe.get_doc(
+			"Employee",
+			make_employee(
+				"test_self_expense_approval@example.com",
+				company="_Test Company",
+				expense_approver=expense_approver,
+			),
+		)
+
+		from frappe.utils.user import add_role
+
+		add_role(employee.user_id, "Expense Approver")
+		add_role(expense_approver, "Expense Approver")
+
+		payable_account = get_payable_account("_Test Company")
+		expense_claim = make_expense_claim(
+			payable_account,
+			300,
+			200,
+			"_Test Company",
+			"Travel Expenses - _TC",
+			do_not_submit=True,
+			employee=employee.name,
+		)
+
+		expense_claim.expense_approver = expense_approver
+		expense_claim.save()
+
+		frappe.set_user(employee.user_id)
+
+		self.assertRaises(frappe.ValidationError, expense_claim.submit)
+		expense_claim.reload()
+
+		frappe.set_user(expense_approver)
+		expense_claim.submit()
+
+		self.assertEqual(1, expense_claim.docstatus)
+
+	def test_advance_in_different_currency_excluded_from_claim(self):
+		from hrms.hr.doctype.employee_advance.test_employee_advance import (
+			make_employee_advance,
+			make_payment_entry,
+		)
+
+		company = "_Test Company"
+		company_currency = frappe.get_cached_value("Company", company, "default_currency")
+		employee = make_employee("test_adv_cross_currency@example.com", company=company)
+
+		advance_account = create_account(
+			account_name="Employee Advance (USD) - Test",
+			parent_account="Current Assets - _TC",
+			company=company,
+			account_currency="USD",
+		)
+		advance = make_employee_advance(
+			employee,
+			args={
+				"currency": "USD",
+				"exchange_rate": 80,
+				"advance_amount": 100,
+				"advance_account": advance_account,
+			},
+		)
+		make_payment_entry(advance)
+		advance.reload()
+		self.assertNotEqual(advance.currency, company_currency)
+
+		claim = make_expense_claim(
+			get_payable_account(company),
+			100,
+			100,
+			company,
+			"Travel Expenses - _TC",
+			employee=employee,
+			do_not_submit=True,
+		)
+
+		# advances in a different currency are excluded from both the bulk and explicit fetch
+		self.assertEqual(get_advances(claim.employee, company=company), [])
+		self.assertEqual(get_advances(claim.employee, advance.name, company=company), [])
+
+	def test_expense_claim_status_as_payment_after_unreconciliation(self):
+		from hrms.hr.doctype.employee_advance.test_employee_advance import make_payment_entry
+
+		payable_account = get_payable_account(company_name)
+
+		employee = frappe.db.get_value(
+			"Employee",
+			{"status": "Active", "company": company_name, "first_name": "test_employee1@expenseclaim.com"},
+			"name",
+		)
+		if not employee:
+			employee = make_employee("test_employee1@expenseclaim.com", company=company_name)
+
+		expense_claim = make_expense_claim(payable_account, 300, 200, company_name, "Travel Expenses - _TC3")
+		self.assertEqual(expense_claim.docstatus, 1)
+		self.assertEqual(expense_claim.status, "Unpaid")
+
+		pe = make_payment_entry(expense_claim, 200)
+		expense_claim.reload()
+		self.assertEqual(expense_claim.status, "Paid")
+
+		unreconcile_doc = frappe.new_doc("Unreconcile Payment")
+		unreconcile_doc.company = company_name
+		unreconcile_doc.voucher_type = "Payment Entry"
+		unreconcile_doc.voucher_no = pe.name
+		unreconcile_doc.append(
+			"allocations",
+			{
+				"account": "Travel Expenses - _TC3",
+				"party_type": "Employee",
+				"party": employee,
+				"reference_doctype": "Expense Claim",
+				"reference_name": expense_claim.name,
+				"allocated_amount": 200,
+				"unlinked": 1,
+			},
+		)
+		unreconcile_doc.insert()
+		unreconcile_doc.submit()
+
+		expense_claim.reload()
+		self.assertEqual(expense_claim.status, "Unpaid")
+
 
 def get_payable_account(company):
 	return frappe.get_cached_value("Company", company, "default_payable_account")
@@ -688,6 +979,7 @@ def make_expense_claim(
 		"employee": employee,
 		"payable_account": payable_account,
 		"approval_status": "Approved",
+		"expense_approver": "test@example.com",
 		"company": company,
 		"currency": currency,
 		"expenses": [

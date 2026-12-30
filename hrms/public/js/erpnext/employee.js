@@ -11,6 +11,11 @@ frappe.ui.form.on("Employee", {
 				},
 			};
 		});
+
+		// hide naming series field based on hr settings
+		frappe.xcall("hrms.api.get_hr_settings").then(({ emp_created_by }) => {
+			frm.toggle_display("naming_series", emp_created_by === "Naming Series");
+		});
 	},
 
 	date_of_birth(frm) {

@@ -21,6 +21,7 @@
   "is_flexible_benefit",
   "variable_based_on_taxable_salary",
   "do_not_include_in_total",
+  "do_not_include_in_accounts",
   "deduct_full_tax_on_selected_payroll_date",
   "section_break_2",
   "condition",
@@ -121,7 +122,7 @@
   },
   {
    "collapsible": 1,
-   "depends_on": "eval:doc.is_flexible_benefit != 1",
+   "depends_on": "eval:doc.is_flexible_benefit !== 1",
    "fieldname": "section_break_2",
    "fieldtype": "Section Break",
    "label": "Condition and formula"
@@ -139,7 +140,6 @@
    "depends_on": "eval:doc.parenttype=='Salary Structure'",
    "fieldname": "amount_based_on_formula",
    "fieldtype": "Check",
-   "in_list_view": 1,
    "label": "Amount based on formula"
   },
   {
@@ -147,7 +147,6 @@
    "depends_on": "eval:doc.amount_based_on_formula!==0 && doc.parenttype==='Salary Structure'",
    "fieldname": "formula",
    "fieldtype": "Code",
-   "in_list_view": 1,
    "label": "Formula",
    "options": "PythonExpression"
   },
@@ -253,18 +252,27 @@
    "fieldtype": "Check",
    "label": "Is Recurring Additional Salary",
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.do_not_include_in_total",
+   "description": "If enabled, the amount will be excluded from accounting entries during Journal Entry creation.",
+   "fieldname": "do_not_include_in_accounts",
+   "fieldtype": "Check",
+   "label": "Do Not Include in Accounting Entries"
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2024-02-02 16:10:45.570565",
+ "modified": "2026-04-08 18:01:31.551466",
  "modified_by": "Administrator",
  "module": "Payroll",
  "name": "Salary Detail",
  "owner": "Administrator",
  "permissions": [],
  "quick_entry": 1,
- "sort_field": "modified",
+ "row_format": "Dynamic",
+ "sort_field": "creation",
  "sort_order": "DESC",
  "states": []
 }

@@ -42,4 +42,48 @@ frappe.ui.form.on("Job Opening", {
 	company: function (frm) {
 		frm.set_value("designation", "");
 	},
+	status: function (frm) {
+		frm.close_warning_confirmed = false;
+	},
+	before_save: function (frm) {
+		frm.trigger("confirm_close_if_needed");
+	},
+	after_save: function (frm) {
+		frm.close_warning_confirmed = false;
+	},
+	confirm_close_if_needed: function (frm) {
+		if (frm.is_new() || frm.close_warning_confirmed || frm.doc.status !== "Closed") {
+			return;
+		}
+
+		frappe.validated = false;
+
+		frm.call("get_close_warning").then((r) => {
+			if (!r.message) {
+				frm.close_warning_confirmed = true;
+				frm.save();
+				return;
+			}
+
+			frappe.confirm(r.message, () => {
+				frm.close_warning_confirmed = true;
+				frm.save();
+			});
+		});
+	},
+
+	job_opening_template: function (frm) {
+		if (!frm.doc.job_opening_template) return;
+
+		frappe.db.get_doc("Job Opening Template", frm.doc.job_opening_template).then((doc) => {
+			frm.set_value({
+				department: doc.department,
+				employment_type: doc.employment_type,
+				location: doc.location,
+				description: doc.description,
+			});
+
+			frm.refresh_fields();
+		});
+	},
 });

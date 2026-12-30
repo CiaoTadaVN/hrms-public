@@ -5,6 +5,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, add_months, get_first_day, get_year_ending, get_year_start, getdate
 
+from hrms.hr.doctype.leave_allocation.test_earned_leaves import get_allocated_leaves
 from hrms.hr.doctype.leave_application.test_leave_application import get_employee, get_leave_period
 from hrms.hr.doctype.leave_period.test_leave_period import create_leave_period
 from hrms.hr.doctype.leave_policy.test_leave_policy import create_leave_policy
@@ -142,7 +143,7 @@ class TestLeavePolicyAssignment(FrappeTestCase):
 		self.employee.date_of_joining = add_months(first_day, -5)
 		self.employee.save()
 		assignment = create_assignment(self.employee.name, frappe._dict(data))
-		new_leaves_allocated = assignment.get_leaves_for_passed_months(
+		new_leaves_allocated = assignment.get_leaves_for_passed_period(
 			annual_allocation, leave_type, self.employee.date_of_joining
 		)
 		self.assertEqual(new_leaves_allocated, 5)
@@ -150,7 +151,7 @@ class TestLeavePolicyAssignment(FrappeTestCase):
 		self.employee.date_of_joining = add_months(first_day, -35)
 		self.employee.save()
 		assignment = create_assignment(self.employee.name, frappe._dict(data))
-		new_leaves_allocated = assignment.get_leaves_for_passed_months(
+		new_leaves_allocated = assignment.get_leaves_for_passed_period(
 			annual_allocation, leave_type, self.employee.date_of_joining
 		)
 		self.assertEqual(new_leaves_allocated, 30)
@@ -162,7 +163,7 @@ class TestLeavePolicyAssignment(FrappeTestCase):
 			"leave_period": leave_period.name,
 		}
 		assignment = create_assignment(self.employee.name, frappe._dict(data))
-		new_leaves_allocated = assignment.get_leaves_for_passed_months(
+		new_leaves_allocated = assignment.get_leaves_for_passed_period(
 			annual_allocation, leave_type, self.employee.date_of_joining
 		)
 		self.assertEqual(new_leaves_allocated, 20)
@@ -266,3 +267,112 @@ class TestLeavePolicyAssignment(FrappeTestCase):
 		# months passed (18) are calculated correctly but total allocation of 36 exceeds 24 hence 24
 		# this upper cap is intentional, without that 36 leaves would be allocated correctly
 		self.assertEqual(earned_leave_allocation, 24)
+
+	def test_skip_zero_allocation_leaves(self):
+		today = getdate()
+		leave_period = create_leave_period(get_year_start(today), get_year_ending(today))
+
+		sick = create_leave_type(
+			leave_type_name="_Test Sick Leave", non_encashable_leaves=0, max_leaves_allowed=2
+		)
+		casual = create_leave_type(
+			leave_type_name="_Test Casual Leave", non_encashable_leaves=0, max_leaves_allowed=12
+		)
+		annual = create_leave_type(
+			leave_type_name="_Test Annual Leave", non_encashable_leaves=0, max_leaves_allowed=27
+		)
+		compoff = create_leave_type(
+			leave_type_name="_Test Comp Off", non_encashable_leaves=0, max_leaves_allowed=26
+		)
+		leave_policy = frappe.get_doc(
+			{
+				"doctype": "Leave Policy",
+				"title": "Test Zero allocation Policy",
+				"leave_policy_details": [
+					{"leave_type": sick.name, "annual_allocation": 2},
+					{"leave_type": casual.name, "annual_allocation": 2},
+					{"leave_type": annual.name, "annual_allocation": 27},
+					{"leave_type": compoff.name, "annual_allocation": 26},
+				],
+			}
+		).submit()
+
+		self.employee.date_of_joining = add_days(leave_period.to_date, -45)
+		self.employee.save()
+
+		assignment = create_assignment(
+			self.employee.name,
+			frappe._dict(
+				{
+					"assignment_based_on": "Leave Period",
+					"leave_policy": leave_policy.name,
+					"leave_period": leave_period.name,
+				}
+			),
+		)
+		assignment.submit()
+
+		comments = frappe.get_all(
+			"Comment",
+			filters={
+				"reference_doctype": "Leave Policy Assignment",
+				"reference_name": assignment.name,
+			},
+			fields=["content"],
+		)
+
+		self.assertEqual(len(comments), 2)
+		self.assertIn(casual.name, comments[0]["content"])
+		self.assertIn(sick.name, comments[1]["content"])
+
+		allocations = frappe.get_all(
+			"Leave Allocation",
+			filters={"leave_policy_assignment": assignment.name},
+			fields=["leave_type", "new_leaves_allocated"],
+		)
+
+		self.assertEqual(allocations[0]["leave_type"], compoff.name)
+		self.assertEqual(allocations[0]["new_leaves_allocated"], 3)
+		self.assertEqual(allocations[1]["leave_type"], annual.name)
+		self.assertEqual(allocations[1]["new_leaves_allocated"], 3)
+
+	def test_max_leaves_allowed_ignores_previous_allocation_in_overlapping_leave_period(self):
+		"""
+		Leave Periods: 2025 and 2026 (calendar year)
+		Previous allocation: 01-Feb-2024 to 31-Jan-2025
+		Current allocation: 01-Feb-2025 to 31-Jan-2026, overlaps both leave periods
+		"""
+		create_leave_period(getdate("2025-01-01"), getdate("2025-12-31"), "_Test Company")
+		create_leave_period(getdate("2026-01-01"), getdate("2026-12-31"), "_Test Company")
+		leave_type = create_leave_type(leave_type_name="_Test Max Leaves Type", max_leaves_allowed=12)
+		leave_policy = create_leave_policy(leave_type=leave_type.name, annual_allocation=12)
+		leave_policy.submit()
+
+		self.employee.date_of_joining = getdate("2024-01-01")
+		self.employee.save()
+
+		previous_assignment = create_assignment(
+			self.employee.name,
+			frappe._dict(
+				{
+					"leave_policy": leave_policy.name,
+					"effective_from": "2024-02-01",
+					"effective_to": "2025-01-31",
+				}
+			),
+		)
+		previous_assignment.submit()
+
+		current_assignment = create_assignment(
+			self.employee.name,
+			frappe._dict(
+				{
+					"leave_policy": leave_policy.name,
+					"effective_from": "2025-02-01",
+					"effective_to": "2026-01-31",
+				}
+			),
+		)
+		current_assignment.submit()
+
+		self.assertEqual(get_allocated_leaves(current_assignment.name), 12)
