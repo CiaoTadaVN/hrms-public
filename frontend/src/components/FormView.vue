@@ -180,7 +180,7 @@
 
 			<!-- workflow actions -->
 			<WorkflowActionSheet
-				v-else-if="!isFormDirty && workflow?.hasWorkflow"
+				v-else-if="!isFormDirty && workflow?.hasWorkflow && !keepsStockCancel"
 				:doc="documentResource.doc"
 				:workflow="workflow"
 				@workflowApplied="reloadDoc()"
@@ -188,7 +188,7 @@
 
 			<!-- save/submit/cancel -->
 			<div
-				v-else-if="isFormDirty || (!workflow?.hasWorkflow && formButton)"
+				v-else-if="isFormDirty || ((!workflow?.hasWorkflow || keepsStockCancel) && formButton)"
 				class="px-4 pt-4 pb-4 standalone:pb-safe-bottom sm:w-96 bg-white sticky bottom-0 w-full drop-shadow-xl z-40 border-t rounded-t-lg"
 			>
 				<ErrorMessage
@@ -619,6 +619,8 @@ const formButton = computed(() => {
 	}
 })
 
+const keepsStockCancel = computed(() => Boolean(workflow.value?.keepsStockCancel(formModel.value)))
+
 // A new request with its own insert method goes to the approver at once, so it is sent, not saved.
 const formButtonLabel = computed(() => {
 	if (formButton.value === "Save" && !props.id && props.customInsertMethod) return __("Submit Request")
@@ -762,7 +764,10 @@ function validateMandatoryFields() {
 
 async function handleDocUpdate(action) {
 	if (documentResource.doc) {
-		let params = { ...formModel.value }
+		// A submitted claim shows its amounts as formatted text, which the server stores as zero and then
+		// reverses no ledger entry. Cancelling changes nothing else, so none of the form is sent back.
+		const cancelsClaim = action === "cancel" && props.doctype === "Expense Claim"
+		let params = cancelsClaim ? { modified: formModel.value.modified } : { ...formModel.value }
 
 		if (!validateMandatoryFields()) return
 
@@ -824,6 +829,21 @@ async function resetForm() {
 		isHydrating.value = false
 	}
 }
+
+// Changes the form makes by itself while loading are not user edits.
+async function updateWithoutDirty(update) {
+	if (isHydrating.value) return update()
+	isHydrating.value = true
+	try {
+		update()
+		await nextTick()
+		await nextTick()
+	} finally {
+		isHydrating.value = false
+	}
+}
+
+defineExpose({ updateWithoutDirty })
 
 async function setFormattedCurrency() {
 	const companyCurrency = await getCompanyCurrency(formModel.value.company)

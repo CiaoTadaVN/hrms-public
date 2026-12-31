@@ -3,10 +3,11 @@
 		<ion-content :fullscreen="true">
 			<FormView
 				v-if="formFields.data"
+				ref="formView"
 				doctype="Expense Claim"
 				v-model="expenseClaim"
 				:isSubmittable="true"
-				:fields="formFields.data"
+				:fields="visibleFields"
 				:id="props.id"
 				:tabbedView="true"
 				:tabs="tabs"
@@ -19,6 +20,7 @@
 						v-model:expenseClaim="expenseClaim"
 						:currency="currency"
 						:isReadOnly="isReadOnly || isFormReadOnly"
+						:showAccountingFields="showAccountingFields"
 						@addExpenseItem="addExpenseItem"
 						@updateExpenseItem="updateExpenseItem"
 						@deleteExpenseItem="deleteExpenseItem"
@@ -27,6 +29,7 @@
 
 				<template #taxes="{ isFormReadOnly }">
 					<ExpenseTaxesTable
+						v-if="showAccountingFields"
 						v-model:expenseClaim="expenseClaim"
 						:currency="currency"
 						:isReadOnly="isReadOnly || isFormReadOnly"
@@ -58,6 +61,8 @@ import ExpensesTable from "@/components/ExpensesTable.vue"
 import ExpenseTaxesTable from "@/components/ExpenseTaxesTable.vue"
 import ExpenseAdvancesTable from "@/components/ExpenseAdvancesTable.vue"
 
+import useSavedApprover from "@/composables/savedApprover"
+import useWorkflow from "@/composables/workflow"
 import { getCompanyCurrency } from "@/data/currencies"
 
 
@@ -109,39 +114,64 @@ const formFields = createResource({
 	},
 })
 formFields.reload()
+const withSavedApprover = useSavedApprover(
+	expenseClaim,
+	formFields,
+	"expense_approver",
+	getApproverLabel
+)
 
 // resources
+const submitPermission = createResource({
+	url: "hrms.api.has_submit_permission",
+	params: { doctype: "Expense Claim", docname: props.id || "" },
+	auto: true,
+})
+
+// accounting fields are only for users who can submit the claim, by role or because it is shared with them
+const showAccountingFields = computed(() => Boolean(submitPermission.data))
+
+const workflow = useWorkflow("Expense Claim")
+
+// hide instead of removing: FormView splits the tabs by the position of each tab's last field
+const visibleFields = computed(() => {
+	let fields = withSavedApprover(formFields.data)
+	// under a workflow the header shows the claim's state, which approval_status only follows once it is decided
+	if (workflow.getWorkflowStateField()) {
+		fields = fields.map((field) =>
+			field.fieldname === "approval_status" ? { ...field, hidden: true } : field
+		)
+	}
+	if (showAccountingFields.value) return fields
+
+	const first = fields.findIndex((field) => field.fieldname === "accounting_details")
+	const last = fields.findIndex((field) => field.fieldname === "cost_center")
+	if (first === -1) return fields
+	return fields.map((field, idx) =>
+		idx >= first && idx <= last ? { ...field, hidden: true } : field
+	)
+})
+
+const formView = ref(null)
+
 const advances = createResource({
 	url: "hrms.hr.doctype.expense_claim.expense_claim.get_advances",
 	params: { employee: currEmployee.value },
-	auto: true,
+	auto: !props.id,
 	onSuccess(data) {
-		// set advances
-		if (props.id) {
-			expenseClaim.value.advances?.map((advance) => (advance.selected = true))
-		} else {
-			expenseClaim.value.advances = []
+		if (
+			props.id &&
+			(expenseClaim.value.docstatus !== 0 ||
+				(expenseClaim.value.workflow_state && expenseClaim.value.workflow_state !== "Draft"))
+		) {
+			return
 		}
-
-		return data.forEach((advance) => {
-			if (
-				props.id &&
-				expenseClaim.value.advances?.some(
-					(entry) => entry.employee_advance === advance.name
-				)
-			)
-				return
-
-			expenseClaim.value.advances?.push({
-				employee_advance: advance.name,
-				purpose: advance.purpose,
-				posting_date: advance.posting_date,
-				advance_account: advance.advance_account,
-				advance_paid: advance.paid_amount,
-				unclaimed_amount: advance.paid_amount - advance.claimed_amount,
-				allocated_amount: 0,
-			})
-		})
+		// listing the open advances on a saved claim is not a user edit
+		if (props.id && formView.value) {
+			formView.value.updateWithoutDirty(() => setAdvances(data))
+		} else {
+			setAdvances(data)
+		}
 	},
 })
 
@@ -157,6 +187,8 @@ const companyDetails = createResource({
 	url: "hrms.api.get_company_cost_center_and_expense_account",
 	params: { company: expenseClaim.value.company },
 	onSuccess(data) {
+		// a saved claim keeps its stored cost center and payable account
+		if (props.id) return
 		expenseClaim.value.cost_center = data?.cost_center
 		expenseClaim.value.payable_account =
 			data?.default_expense_claim_payable_account
@@ -185,8 +217,14 @@ watch(
 watch(
 	() => props.id && expenseClaim.value.expenses,
 	(_) => {
-		if (expenseClaim.value.docstatus === 0) {
-			advances.reload()
+		// Open advances are listed for the viewer's own draft only. A colleague's advances are not open
+		// to everyone who can open the claim, and that claim keeps the rows it was saved with.
+		if (
+			expenseClaim.value.docstatus === 0 &&
+			expenseClaim.value.employee === sessionEmployee.data.name &&
+			(!expenseClaim.value.workflow_state || expenseClaim.value.workflow_state === "Draft")
+		) {
+			advances.fetch({ employee: expenseClaim.value.employee })
 		}
 	}
 )
@@ -194,6 +232,8 @@ watch(
 watch(
 	() => expenseClaim.value.advances,
 	(_value) => {
+		selectSavedAdvances()
+		if (props.id && expenseClaim.value.docstatus !== 0) return
 		calculateTotalAdvance()
 	},
 	{ deep: true }
@@ -202,13 +242,45 @@ watch(
 watch(
 	() => expenseClaim.value.cost_center,
 	() => {
+		if (props.id && expenseClaim.value.docstatus !== 0) return
 		expenseClaim?.value?.expenses?.forEach((expense) => {
-			expense.cost_center = expenseClaim.value.cost_center
+			if (!expense.cost_center) expense.cost_center = expenseClaim.value.cost_center
 		})
 	}
 )
 
 // helper functions
+function selectSavedAdvances() {
+	// Only a saved row has a name. It is in use until the user unticks it, and saving keeps ticked rows only.
+	expenseClaim.value.advances?.forEach((advance) => {
+		if (advance.name && advance.selected === undefined) advance.selected = true
+	})
+}
+
+function setAdvances(data) {
+	if (!props.id) expenseClaim.value.advances = []
+
+	data.forEach((advance) => {
+		if (
+			props.id &&
+			expenseClaim.value.advances?.some(
+				(entry) => entry.employee_advance === advance.name
+			)
+		)
+			return
+
+		expenseClaim.value.advances?.push({
+			employee_advance: advance.name,
+			purpose: advance.purpose,
+			posting_date: advance.posting_date,
+			advance_account: advance.advance_account,
+			advance_paid: advance.paid_amount,
+			unclaimed_amount: advance.paid_amount - advance.claimed_amount,
+			allocated_amount: 0,
+		})
+	})
+}
+
 function getFilteredFields(fields) {
 	// reduce noise from the form view by excluding unnecessary fields
 	// eg: employee and other details can be fetched from the session user
@@ -257,6 +329,10 @@ function applyFilters(field) {
 	return field
 }
 
+function getApproverLabel(approver, fullName) {
+	return fullName ? `${approver} : ${fullName}` : approver
+}
+
 function setExpenseApprover(data) {
 	const expense_approver = formFields.data?.find(
 		(field) => field.fieldname === "expense_approver"
@@ -264,9 +340,7 @@ function setExpenseApprover(data) {
 	expense_approver.reqd = data?.is_mandatory
 	expense_approver.documentList = data?.department_approvers.map(
 		(approver) => ({
-			label: approver.full_name
-				? `${approver.name} : ${approver.full_name}`
-				: approver.name,
+			label: getApproverLabel(approver.name, approver.full_name),
 			value: approver.name,
 		})
 	)
@@ -409,7 +483,7 @@ function validateForm() {
 		(advance) => advance.selected
 	)
 	expenseClaim?.value?.expenses?.forEach((expense) => {
-		expense.cost_center = expenseClaim.value.cost_center
+		if (!expense.cost_center) expense.cost_center = expenseClaim.value.cost_center
 	})
 }
 </script>

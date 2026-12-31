@@ -3,7 +3,7 @@ from frappe import _
 from frappe.model import get_permitted_fields
 from frappe.model.workflow import get_workflow_name
 from frappe.query_builder import Order
-from frappe.utils import add_days, date_diff, getdate, strip_html
+from frappe.utils import add_days, cint, date_diff, getdate, strip_html
 
 from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 
@@ -246,6 +246,10 @@ def get_filters(
 
 		if workflow := get_workflow(doctype):
 			allowed_states = get_allowed_states_for_workflow(workflow, approver_id)
+			if doctype == "Expense Claim":
+				# a claim that has not been sent yet is not waiting for a decision
+				unsent_state = get_unsent_state_for_workflow(workflow)
+				allowed_states = [state for state in allowed_states if state != unsent_state]
 			filters[workflow.workflow_state_field] = ("in", allowed_states)
 		elif doctype != "Attendance Request":
 			approver_field_map = {
@@ -470,6 +474,22 @@ def get_department_approvers(department: str, parentfield: str) -> list[str]:
 
 
 @frappe.whitelist()
+def get_saved_approver_name(doctype: str, docname: str) -> str | None:
+	"""Full name of the approver stored on a document, for anyone who can read that document.
+
+	Employees may not be allowed to read other users, so this goes through the document.
+	"""
+	fieldname = {"Expense Claim": "expense_approver", "Leave Application": "leave_approver"}.get(doctype)
+	# an empty name would check the permission on the doctype only, not on a document
+	if not fieldname or not docname:
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
+
+	frappe.has_permission(doctype, "read", docname, throw=True)
+	approver = frappe.db.get_value(doctype, docname, fieldname)
+	return frappe.db.get_value("User", approver, "full_name") if approver else None
+
+
+@frappe.whitelist()
 def get_leave_types(employee: str, date: str) -> list:
 	from hrms.hr.doctype.leave_application.leave_application import get_leave_details
 
@@ -527,9 +547,13 @@ def get_expense_claims(
 
 @frappe.whitelist()
 def get_expense_claim_summary(employee: str) -> dict:
-	from frappe.query_builder.functions import Sum
+	from frappe.query_builder.functions import Coalesce, Sum
 
 	Claim = frappe.qb.DocType("Expense Claim")
+	conditions = (Claim.docstatus != 2) & (Claim.employee == employee)
+	# a withdrawn claim stays unsubmitted, yet nothing is waiting on it
+	if state_field := get_workflow_state_field("Expense Claim"):
+		conditions &= Coalesce(Claim[state_field], "") != "Self Cancelled"
 
 	pending_claims_case = (
 		frappe.qb.terms.Case().when(Claim.approval_status == "Draft", Claim.total_claimed_amount).else_(0)
@@ -558,7 +582,7 @@ def get_expense_claim_summary(employee: str) -> dict:
 			sum_rejected_claims,
 			Claim.company,
 		)
-		.where((Claim.docstatus != 2) & (Claim.employee == employee))
+		.where(conditions)
 	).run(as_dict=True)[0]
 
 	currency = frappe.db.get_value("Company", summary.company, "default_currency")
@@ -800,7 +824,27 @@ def get_allowed_states_for_workflow(workflow: dict, user_id: str) -> list[str]:
 	return [transition.state for transition in workflow.transitions if transition.allowed in user_roles]
 
 
+def get_unsent_state_for_workflow(workflow: dict) -> str | None:
+	"""Return the first state of the workflow if a document there must move on before it can be submitted."""
+	if not workflow.states or cint(workflow.states[0].doc_status) != 0:
+		return None
+	first_state = workflow.states[0].state
+	submitted_states = {state.state for state in workflow.states if cint(state.doc_status) == 1}
+
+	for transition in workflow.transitions:
+		if transition.state == first_state and transition.next_state in submitted_states:
+			return None
+
+	return first_state
+
+
 # Permissions
 @frappe.whitelist()
 def get_permitted_fields_for_write(doctype: str) -> list[str]:
 	return get_permitted_fields(doctype, permission_type="write")
+
+
+@frappe.whitelist()
+def has_submit_permission(doctype: str, docname: str = "") -> bool:
+	# without a document, Frappe counts a share on any other document of the same type
+	return frappe.has_permission(doctype, "submit", docname or None, ignore_share_permissions=not docname)
